@@ -18,7 +18,7 @@ Recent builds:
 - [Address Bar Battery](https://github.com/william-ricchiuti/address-bar-battery): a Firefox extension that tints the address bar by battery level
 - [LocalRun](https://localrun.net): 94 browser tools that run locally on your machine
 
-[Crescent City AI](https://crescentcityai.com) · [william-ricchiuti.com](https://william-ricchiuti.com) · [LocalRun](https://localrun.net)
+[Crescent City AI](https://crescentcityai.com) · [LocalRun](https://localrun.net)
 
 🌐 [william-ricchiuti.com](https://william-ricchiuti.com)
 
