@@ -55,7 +55,7 @@ class OrdinaryWeatherLooksTheSame(unittest.TestCase):
 class NarratorBox(unittest.TestCase):
     def test_every_character_is_hand_drawn(self):
         text = "".join(a + b for lines in uh.LINES.values() for a, b in lines) + "".join(uh.STATUS) + "0123456789-"
-        text += "".join(uh.phase_name(i / 8) for i in range(8))
+        text += "".join(uh.phase_words(i / 8) for i in range(8))
         for ch in sorted(set(text) - set(" {}")):
             with self.subTest(ch): self.assertTrue(ch in scene.FONT5 or ch in scene.DIGITS)
 
@@ -65,7 +65,7 @@ class NarratorBox(unittest.TestCase):
             for pair in lines:
                 for i in range(8):
                     for text in pair:
-                        text = text.format(t=88, fl=99, phase=uh.phase_name(i / 8))
+                        text = text.format(t=88, fl=99, phase=uh.phase_words(i / 8))
                         with self.subTest(key=key, text=text):
                             self.assertLessEqual(scene.text_width(text), uh.MAX_LINE_PX)
 

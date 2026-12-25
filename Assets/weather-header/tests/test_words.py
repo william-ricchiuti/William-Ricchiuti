@@ -89,6 +89,24 @@ class Vocabulary(unittest.TestCase):
             with self.subTest(words): self.assertEqual(" ".join(uh.build(period(words), NOON)[1]), want)
 
 
+class TrueSentences(unittest.TestCase):
+    def test_the_moon_reads_as_english(self):
+        said = [" ".join(uh.narrate("clear", None, False, "night", 60, None, i / 8, 1)) for i in range(1, 8)]
+        self.assertEqual(said, ["60°F. The moon is " + p for p in (
+            "a waxing crescent.", "at first quarter.", "a waxing gibbous.", "full.",
+            "a waning gibbous.", "at last quarter.", "a waning crescent.")])
+
+    def test_nice_day_for_a_ride_only_when_mild(self):
+        ride = lambda temp: any("ride" in s for s in sentences("Sunny", 0, temp)[1])
+        self.assertEqual([t for t in (46, 59, 60, 72, 85, 86, 93) if ride(t)], [60, 72, 85])
+
+    def test_shade_only_when_the_sun_is_out(self):
+        for sky, want in (("clear", True), ("partly", True), ("cloudy", False)):
+            with self.subTest(sky):
+                said = [uh.narrate(sky, None, False, "day", 95, 104, .3, h)[1] for h in range(24)]
+                self.assertEqual("Stay in the shade." in said, want)
+
+
 class Snow(unittest.TestCase):
     def test_it_snows_day_and_night(self):
         for tod in ("day", "night"):

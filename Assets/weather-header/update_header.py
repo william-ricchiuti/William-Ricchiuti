@@ -112,6 +112,12 @@ def phase_name(p):
     return names[int((p * 8) + .5) % 8]
 
 
+def phase_words(p):
+    """The phase as it reads after "The moon is"."""
+    name = phase_name(p)
+    return "at " + name if "quarter" in name else "a " + name if "crescent" in name or "gibbous" in name else name
+
+
 def heat_index(t, rh):
     if t < 80 or rh is None: return None
     return round(-42.379 + 2.04901523 * t + 10.14333127 * rh - .22475541 * t * rh - .00683783 * t * t
@@ -188,6 +194,13 @@ LINES = {
 }
 
 
+# Sentences that are only true some of the time.
+ONLY_WHEN = {
+    "Nice day for a ride.": lambda sky, temp: 60 <= temp <= 85,
+    "Stay in the shade.": lambda sky, temp: sky in ("clear", "partly"),
+}
+
+
 def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
     if maybe: key = "maybe_" + kind
     elif kind: key = kind
@@ -198,9 +211,10 @@ def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
                                  "partly": "partly_night", "cloudy": "cloudy_night"}[sky]
     else: key = {"clear": "clear_day", "partly": "partly_day", "cloudy": "cloudy_day"}[sky]
     opts = LINES[key]
-    for k in range(len(opts)):                         # rotate by hour; skip any line too wide for the box
+    for k in range(len(opts)):                         # rotate by hour; skip any line that is untrue or too wide
         a, b = opts[(hour + k) % len(opts)]
-        lines = tuple(s.format(t=temp, fl=feels or temp, phase=phase_name(phase)) for s in (a, b))
+        if b in ONLY_WHEN and not ONLY_WHEN[b](sky, temp): continue
+        lines = tuple(s.format(t=temp, fl=feels or temp, phase=phase_words(phase)) for s in (a, b))
         if all(scene.text_width(l) <= MAX_LINE_PX for l in lines): return lines
     return tuple(s.format(t=temp) for s in LINES["unknown"][0])
 
