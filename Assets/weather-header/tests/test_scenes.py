@@ -57,7 +57,10 @@ class NarratorBox(unittest.TestCase):
         text = "".join(a + b for lines in uh.LINES.values() for a, b in lines) + "".join(uh.STATUS) + "0123456789-"
         text += "".join(uh.phase_words(i / 8) for i in range(8))
         for ch in sorted(set(text) - set(" {}")):
-            with self.subTest(ch): self.assertTrue(ch in scene.FONT5 or ch in scene.DIGITS)
+            with self.subTest(ch): self.assertIn(ch, scene.FONT5)
+
+    def test_a_missing_character_is_named(self):
+        with self.assertRaisesRegex(ValueError, "'Z'"): scene.glyph("Z")
 
     def test_every_line_fits_the_box(self):
         """At ordinary temperatures no line may be skipped for being too wide."""

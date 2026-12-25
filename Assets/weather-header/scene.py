@@ -5,18 +5,16 @@ Conditions are produced the way those games did it: one drawing, different
 palettes (day / overcast / night) plus weather layers (clouds, rain, fog, stars,
 sun, a moon in its real phase). Output: an animated GIF at an exact 3x scale.
 """
-import math, random, pathlib
+import math, random
 
 
 def _flat(im):
     """Pixel list; works on old and new Pillow."""
     return im.get_flattened_data() if hasattr(im, "get_flattened_data") else list(im.getdata())
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 W, H, SCALE, FRAMES, FRAME_MS = 256, 96, 3, 150, 90
 BAR, GROUND = 12, 79
-HERE = pathlib.Path(__file__).parent
-FONT = str(HERE / "fonts" / "PixelifySans-Regular.ttf")
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
@@ -326,21 +324,6 @@ def streetcar(pal):
 
 
 
-# Hand-drawn 5x7 digits (the font's 5 reads as an S and its 7 as a 1 at this size).
-DIGITS = {
-    "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
-    "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-    "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
-    "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
-    "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
-    "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
-    "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
-    "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
-    "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
-    "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
-    "°": [".#.", "#.#", ".#."],
-}
-
 # Hand-drawn bitmap font: every character the header can show. Rows 0-6 are cap height,
 # lowercase x-height is rows 2-6, rows 7-8 are descenders. Capitals and digits are 5 wide,
 # lowercase 4 (m, v, w 5). Distinct shapes for look-alikes: O/0, l/I/1, S/5.
@@ -369,6 +352,16 @@ FONT5 = {
     "V": ["#...#", "#...#", "#...#", "#...#", ".#.#.", ".#.#.", "..#.."],
     "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
     "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+    "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+    "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+    "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+    "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
+    "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+    "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+    "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+    "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
+    "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+    "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
     "a": ["....", "....", ".##.", "...#", ".###", "#..#", ".###"],
     "b": ["#...", "#...", "###.", "#..#", "#..#", "#..#", "###."],
     "c": ["....", "....", ".###", "#...", "#...", "#...", ".###"],
@@ -406,39 +399,23 @@ FONT5 = {
     "°": [".#.", "#.#", ".#."],
 }
 
-GLYPH_TOP = 4          # where the font's cap height starts when drawn at y=0 (size 11)
-
-
-_GLYPHS = {}
+GLYPH_TOP = 4          # blank rows above a capital when text is drawn at y=0
 SPACE_W, GAP = 3, 1
 
 
-def glyph(ch, size=11):
-    """Bitmap for one character: the font rendered with no smoothing, trimmed to its
-    exact ink width (digits use the hand-drawn set). Returns (width, [(x, y), ...])."""
-    if ch in _GLYPHS: return _GLYPHS[ch]
-    rows = FONT5.get(ch) or DIGITS.get(ch)
-    if rows:
-        g = (len(rows[0]), [(x, GLYPH_TOP + y) for y, r in enumerate(rows) for x, c in enumerate(r) if c == "#"])
-    elif ch == " ":
-        g = (SPACE_W, [])
-    else:
-        im = Image.new("1", (24, 20), 0); d = ImageDraw.Draw(im); d.fontmode = "1"
-        d.text((4, 0), ch, font=ImageFont.truetype(FONT, size), fill=1)
-        bb = im.getbbox()
-        if not bb: g = (SPACE_W, [])
-        else:
-            x0, x1 = bb[0], bb[2]
-            g = (x1 - x0, [(x - x0, y) for y in range(20) for x in range(x0, x1) if im.getpixel((x, y))])
-    _GLYPHS[ch] = g
-    return g
+def glyph(ch):
+    """Bitmap for one character. Returns (width, [(x, y), ...])."""
+    if ch == " ": return SPACE_W, []
+    if ch not in FONT5: raise ValueError(f"no drawing for the character {ch!r}: add it to FONT5")
+    rows = FONT5[ch]
+    return len(rows[0]), [(x, GLYPH_TOP + y) for y, r in enumerate(rows) for x, c in enumerate(r) if c == "#"]
 
 
-def text_width(s, size=11):
+def text_width(s):
     return sum(glyph(ch)[0] for ch in s) + GAP * max(0, len(s) - 1)
 
 
-def draw_text(img, x, y, s, fill, size=11):
+def draw_text(img, x, y, s, fill):
     """True bitmap text: whole-pixel glyph widths and an even 1 px gap between letters."""
     px = img.load(); x = round(x)
     for ch in s:
@@ -452,7 +429,6 @@ def draw_text(img, x, y, s, fill, size=11):
 def ui_layer(pal, status, message):
     c = Canvas(pal)
     c.rect(0, 0, W - 1, BAR - 2, "barBg"); c.hline(0, W - 1, BAR - 1, "rule")
-    f = ImageFont.truetype(FONT, 11)
     w = max(int(text_width(l)) for l in message) + 10; h = 9 * len(message) + 6
     x0, y0 = BOX_RECT[0], BOX_RECT[1]; x1, y1 = x0 + w, y0 + h
     c.rect(x0, y0, x1, y1, "boxBg")
