@@ -2,7 +2,8 @@
 """Draw the profile header for the current New Orleans weather.
 
 1. Ask the National Weather Service (api.weather.gov, no key) for the hourly forecast.
-2. Turn it into a scene: day/night, clear/partly/cloudy/rain/snow/fog, real moon phase.
+2. Turn it into a scene: clear/partly/cloudy/rain/snow/fog, day or night from the real sunrise and sunset,
+   and the moon in its real phase.
 3. Write a Sierra-style narrator line (rotates each hour so it doesn't repeat all day).
 4. Render the animated GIF.
 
@@ -12,7 +13,7 @@
 If the weather service is down, the last picture stays up. --published-at says when that picture was made:
 while it is under 3 hours old the run only warns, after that it fails, so GitHub emails the owner.
 """
-import argparse, http.client, json, pathlib, re, sys, time, urllib.error, urllib.request
+import argparse, http.client, json, math, pathlib, re, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -79,6 +80,24 @@ def fetch_failed(error, published_at, now):
         print(f"::warning::No weather this hour, keeping the last picture: {error}"); return 0
     how_old = "of unknown age" if age is None else f"{age.total_seconds() / 3600:.0f} hours old"
     print(f"::error::No weather, and the picture on the profile is {how_old}: {error}"); return 1
+
+
+def sun_altitude(when):
+    """Degrees above the horizon in New Orleans (the usual low-precision formula, good to about a minute of time)."""
+    d = (when - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400
+    g = math.radians(357.529 + .98560028 * d)                                                    # mean anomaly
+    lam = math.radians(280.459 + .98564736 * d + 1.915 * math.sin(g) + .020 * math.sin(2 * g))   # ecliptic longitude
+    tilt = math.radians(23.439)
+    ra = math.atan2(math.cos(tilt) * math.sin(lam), math.cos(lam))
+    dec = math.asin(math.sin(tilt) * math.sin(lam))
+    hour_angle = math.radians(280.46062 + 360.98564737 * d + LON) - ra
+    lat = math.radians(LAT)
+    return math.degrees(math.asin(math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(hour_angle)))
+
+
+def is_day(when):
+    """Between sunrise and sunset. The forecast has an isDaytime flag, but its docs don't tie it to the sun."""
+    return sun_altitude(when) > -.833               # sunrise counts from the sun's top edge, bent up by the air
 
 
 def moon_phase(when):
@@ -192,7 +211,7 @@ def build(period, now=None):
     rh = (period.get("relativeHumidity") or {}).get("value")
     feels = heat_index(temp, rh)
     sky, kind, maybe = classify(period)
-    tod = "day" if period.get("isDaytime", 6 <= now.hour < 18) else "night"
+    tod = "day" if is_day(now) else "night"
     phase = moon_phase(now.astimezone(timezone.utc))
     message = narrate(sky, kind, maybe, tod, temp, feels, phase, now.hour)
     if sky == "unknown":                              # words this script doesn't know: a few clouds, no claims
