@@ -54,7 +54,7 @@ NIGHT = dict(
     walk="#4a4a58", walkH="#5c5c6c", curb="#24242c", st0="#16161e", st1="#1e1e28", rail="#4c4c5c",
     refl0="#5c4a30", refl1="#7c6440",
     carG="#3e5a2c", carG2="#2c4220", carR="#22341a", cream="#b8ac7c", carW="#e8d08c", red="#8c2c24", head="#fce098",
-    tire="#0c0c0c", rain="#6c7ca4", rainH="#a4b4d4", splash="#8898bc",
+    tire="#0c0c0c", rain="#6c7ca4", rainH="#a4b4d4", splash="#8898bc", snow="#dce0f0", snowS="#8c90ac",
     moon="#f0ecd0", moonD="#2c2c48", star0="#f4f0d8", star1="#9c9cbc", star2="#4c4c74",
     sun="#fcf4c8", sunH="#f8e8a0", fog="#5c5474", fog2="#7c7090",
 )
@@ -73,7 +73,7 @@ DAY = dict(NIGHT,
     walk="#8c8c94", walkH="#a4a4ac", curb="#5c5c64", st0="#4c4c54", st1="#585860", rail="#8c8c9c",
     refl0="#6c747c", refl1="#848c94",
     carG="#4c7c38", carG2="#3c6428", carR="#2c4c24", cream="#e4d8a4", carW="#a4bccc", red="#a83c2c", head="#e8e8d8",
-    rain="#8c98ac", rainH="#c4ccd8", splash="#a4acbc",
+    rain="#8c98ac", rainH="#c4ccd8", splash="#a4acbc", snow="#fcfcfc", snowS="#ccd0d8",
 )
 # overcast day: same drawing, desaturated, gray sky
 OVERCAST = {k: gray(v, .45) for k, v in DAY.items()}
@@ -470,7 +470,7 @@ def ui_layer(pal, status, message):
 # ---------------------------------------------------------------- scenes
 def palette_for(cond):
     if cond["tod"] == "night": return NIGHT
-    if cond["sky"] in ("rain", "cloudy", "fog"): return OVERCAST
+    if cond["sky"] in ("rain", "cloudy", "fog", "snow"): return OVERCAST
     return HOT if cond.get("hot") else DAY
 
 
@@ -503,8 +503,27 @@ def wet_reflections(c, t, night):
             shift, shrink = ((k + t // 2 + i) % 3) - 1, k // 4
             c.hline(x0 + shift + shrink, x1 + shift - shrink, y, "refl1" if k < ln // 2 else "refl0")
 
+
+SNOW_H = GROUND + 8 - BAR      # flakes fall from the status bar to the street
+
+
+def snowflakes(n=90):
+    """Near flakes are two pixels wide and fall twice as fast as the far ones."""
+    rnd = random.Random(13)
+    return [(rnd.randrange(W), rnd.randrange(SNOW_H), i % 3 == 0, rnd.randrange(4)) for i in range(n)]
+
+
+def snow_cover(c):
+    """A thin white dusting on the roofs, the balcony and the sidewalk."""
+    for x0 in (39, 61, 83):                                      # shotgun houses
+        c.line(x0 - 1, 64, x0 + 10, 54, "snow"); c.line(x0 + 10, 54, x0 + 21, 64, "snow")
+    c.hline(171, 185, 60, "snow"); c.hline(166, 190, 61, "snowS")   # Superdome
+    c.hline(204, 254, 52, "snow"); c.hline(204, 254, 63, "snow")    # townhouse roof and balcony
+    c.dither(0, GROUND, W - 1, GROUND + 1, "snow", "snowS", .3)
+
+
 def render(cond, status, message):
-    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'fog', moon 0..1, hot bool."""
+    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'snow'|'fog', moon 0..1, hot bool."""
     night, kind = cond["tod"] == "night", cond["sky"]
     pal = palette_for(cond)
     base = Canvas(pal)
@@ -512,15 +531,17 @@ def render(cond, status, message):
     if night and kind in ("clear", "partly"): moon(base, cond.get("moon", .3))
     if not night and kind in ("clear", "partly"): sun(base)
     ckey = {"clear": "clear_night" if night else "clear_day", "partly": "partly", "cloudy": "cloudy",
-            "rain": "rain", "fog": "cloudy"}[kind]
+            "rain": "rain", "snow": "rain", "fog": "cloudy"}[kind]
     clouds(base, ckey, density=26 if kind in ("cloudy", "fog") else 22)
     buildings(base, night)
+    if kind == "snow": snow_cover(base)
     fog = fog_layer(pal) if kind == "fog" else None
     ui = ui_layer(pal, status, message)
     car = streetcar(pal)
     star_list = stars() if night and kind in ("clear", "partly") else []
     rnd = random.Random(11)
     drops = [(rnd.randint(0, W + 30), rnd.randint(BAR, BAR + 5), rnd.randint(0, 14)) for _ in range(70)] if kind == "rain" else []
+    flakes = snowflakes() if kind == "snow" else []
     wet = kind in ("rain", "fog")
 
     frames = []
@@ -541,6 +562,11 @@ def render(cond, status, message):
             s = (t + ph) % 15; x, y = x0 - s * 2, y0 + s * 6
             if y >= GROUND + 3: c.p(x, GROUND + 3 + (x % 5), "splash"); continue
             c.p(x, y, "rainH"); c.p(x, y + 1, "rain"); c.p(x - 1, y + 2, "rain")
+        for x, y, near, ph in flakes:                            # one full fall per loop, so the GIF has no seam
+            y = BAR + (y + t * (2 if near else 1) * SNOW_H // FRAMES) % SNOW_H
+            x = (x + (0, 1, 1, 0)[(t * 12 // FRAMES + ph) % 4]) % W
+            c.p(x, y, "snow" if near else "snowS")
+            if near: c.p(x + 1, y, "snow")
         c.im.alpha_composite(ui)
         frames.append(c.im.convert("RGB"))
     return frames

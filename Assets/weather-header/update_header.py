@@ -2,7 +2,7 @@
 """Draw the profile header for the current New Orleans weather.
 
 1. Ask the National Weather Service (api.weather.gov, no key) for the hourly forecast.
-2. Turn it into a scene: day/night, clear/partly/cloudy/rain/fog, real moon phase.
+2. Turn it into a scene: day/night, clear/partly/cloudy/rain/snow/fog, real moon phase.
 3. Write a Sierra-style narrator line (rotates each hour so it doesn't repeat all day).
 4. Render the animated GIF.
 
@@ -99,21 +99,61 @@ def heat_index(t, rh):
                  - .05481717 * rh * rh + .00122874 * t * t * rh + .00085282 * t * rh * rh - .00000199 * t * t * rh * rh)
 
 
+MAYBE = r"\b(slight chance|chance|isolated|scattered|few|patchy|possible)\b"
+
+
 def classify(period):
-    f = (period.get("shortForecast") or "").lower()
-    if re.search(r"rain|shower|drizzle|thunder|storm|sprinkle", f): sky = "rain"
-    elif "fog" in f or "mist" in f: sky = "fog"
-    elif "partly" in f: sky = "partly"
-    elif re.search(r"cloudy|overcast", f) and "mostly clear" not in f and "mostly sunny" not in f: sky = "cloudy"
-    else: sky = "clear"
-    return sky, "thunder" in f
+    """What to draw, what the weather is, and whether it is only a chance: (sky, kind, maybe).
+
+    sky    clear, partly, cloudy, rain, snow, fog, or unknown when the words say nothing about the sky
+    kind   hurricane, tropical, ice, snow, thunder, rain, fog, haze or None
+    maybe  True for "Slight Chance Showers" and the like: draw the clouds, only mention the rain
+    """
+    text = (period.get("shortForecast") or "").lower()
+    now = re.split(r"\bthen\b", text)[0]             # "Sunny then Chance Showers": the hour starts sunny
+    pop = (period.get("probabilityOfPrecipitation") or {}).get("value")
+    has = lambda words: re.search(words, now) is not None
+
+    if has(r"hurricane|storm surge|tornado"): return "rain", "hurricane", False
+    if has(r"tropical (storm|depression)"): return "rain", "tropical", False
+    kind = ("ice" if has(r"freezing (rain|drizzle|spray)|sleet|\bice\b(?! (fog|crystals))|wintry mix") else
+            "snow" if has(r"snow|flurr|blizzard") else
+            "thunder" if has(r"thunder|t-?storm") else
+            "rain" if has(r"rain|shower|drizzle|sprinkle") else None)
+    cover = ("cloudy" if has(r"mostly cloudy|(?<!partly )\bcloudy|overcast") else
+             "partly" if has(r"partly|(increasing|decreasing) clouds|becoming|clearing") else
+             "clear" if has(r"sunny|clear|\bfair\b") else None)
+    if kind:
+        maybe = has(MAYBE) or (pop is not None and pop < 55)     # the weather service says "likely" from 60%
+        if maybe and (pop or 0) >= 55 and has(r"patchy (dense |freezing )?(fog|haze|smoke|frost)"):
+            maybe = has(r"chance|isolated|scattered|possible")   # "Rain And Patchy Fog": only the fog is patchy
+        if not maybe: return "snow" if kind == "snow" else "rain", kind, False
+        slight = has(r"slight chance|isolated|few") or (pop is not None and pop < 25)
+        return cover or ("partly" if slight else "cloudy"), kind, True
+    if has(r"fog|\bmist\b"):
+        return (cover or "partly", "fog", True) if has("patchy") else ("fog", "fog", False)
+    if has(r"haze|smoke|dust|sand|\bash\b"): return "fog", "haze", False
+    return cover or "unknown", None, False
 
 
 LINES = {
     "rain": [("It's {t}°F and raining", "in New Orleans."), ("Rain on the roofs.", "{t}°F in the Quarter."),
              ("{t}°F. The streets", "shine with rain.")],
     "thunder": [("Thunder and rain.", "{t}°F and pouring."), ("{t}°F. A storm rolls", "over the Quarter.")],
+    "maybe_rain": [("{t}°F. Rain might", "show up later."), ("Keep an umbrella by", "the door. {t}°F."),
+                   ("{t}°F. It might rain.", "It might not.")],
+    "maybe_thunder": [("{t}°F. Thunder might", "roll in later."), ("{t}°F. Maybe a storm,", "maybe just talk.")],
+    "maybe_snow": [("{t}°F. It might even", "snow, cher."), ("Snow? In this town?", "Maybe. {t}°F.")],
+    "maybe_ice": [("{t}°F. It might turn", "icy. Step carefully.")],
+    "snow": [("Snow in the Quarter!", "{t}°F, cher."), ("{t}°F. Snow on the", "streetcar tracks."),
+             ("It's {t}°F and snowing", "in New Orleans.")],
+    "ice": [("{t}°F and icy.", "Go slow out there."), ("Ice in New Orleans.", "{t}°F. Stay in.")],
+    # Dangerous weather gets plain words and no jokes.
+    "tropical": [("Tropical storm", "weather. {t}°F."), ("Tropical weather.", "Follow local alerts.")],
+    "hurricane": [("Hurricane weather.", "Follow local alerts."), ("Dangerous weather.", "Follow local alerts.")],
     "fog": [("Fog rolls in off the", "river. {t}°F."), ("{t}°F. The fog hides", "the skyline.")],
+    "maybe_fog": [("{t}°F. Patches of fog", "off the river.")],
+    "haze": [("{t}°F and hazy", "in New Orleans."), ("{t}°F. The skyline is", "lost in the haze.")],
     "clear_night": [("A clear {t}°F night", "in the Quarter."), ("{t}°F. The moon is", "{phase}."),
                     ("Stars over Jackson", "Square. {t}°F.")],
     "new_moon": [("A clear {t}°F night.", "No moon tonight."), ("Stars over Jackson", "Square. {t}°F.")],
@@ -125,14 +165,16 @@ LINES = {
     "partly_day": [("{t}°F with a few", "clouds rolling by."), ("Partly sunny, {t}°F.", "Not bad at all.")],
     "cloudy_day": [("Gray skies and {t}°F", "over the Quarter."), ("Overcast and {t}°F", "in New Orleans.")],
     "cold": [("A chilly {t}°F.", "Grab a jacket, cher."), ("{t}°F in New Orleans.", "Gumbo weather.")],
+    "unknown": [("It's {t}°F", "in New Orleans.")],
 }
 
 
-def narrate(sky, thunder, tod, temp, feels, phase, hour):
-    if sky == "rain": key = "thunder" if thunder else "rain"
-    elif sky == "fog": key = "fog"
+def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
+    if maybe: key = "maybe_" + kind
+    elif kind: key = kind
     elif temp <= 45: key = "cold"
     elif tod == "day" and feels and feels >= 95: key = "hot"
+    elif sky == "unknown": key = "unknown"
     elif tod == "night": key = {"clear": "new_moon" if phase_name(phase) == "new" else "clear_night",
                                  "partly": "partly_night", "cloudy": "cloudy_night"}[sky]
     else: key = {"clear": "clear_day", "partly": "partly_day", "cloudy": "cloudy_day"}[sky]
@@ -141,7 +183,7 @@ def narrate(sky, thunder, tod, temp, feels, phase, hour):
         a, b = opts[(hour + k) % len(opts)]
         lines = tuple(s.format(t=temp, fl=feels or temp, phase=phase_name(phase)) for s in (a, b))
         if all(scene.text_width(l) <= MAX_LINE_PX for l in lines): return lines
-    return (f"It's {temp}°F", "in New Orleans.")
+    return tuple(s.format(t=temp) for s in LINES["unknown"][0])
 
 
 def build(period, now=None):
@@ -149,11 +191,14 @@ def build(period, now=None):
     temp = fahrenheit(period)
     rh = (period.get("relativeHumidity") or {}).get("value")
     feels = heat_index(temp, rh)
-    sky, thunder = classify(period)
+    sky, kind, maybe = classify(period)
     tod = "day" if period.get("isDaytime", 6 <= now.hour < 18) else "night"
     phase = moon_phase(now.astimezone(timezone.utc))
+    message = narrate(sky, kind, maybe, tod, temp, feels, phase, now.hour)
+    if sky == "unknown":                              # words this script doesn't know: a few clouds, no claims
+        print(f"::warning::Unknown forecast words: {period.get('shortForecast')!r}")
+        sky = "partly"
     cond = dict(tod=tod, sky=sky, moon=phase, hot=temp >= 88 and tod == "day")
-    message = narrate(sky, thunder, tod, temp, feels, phase, now.hour)
     return cond, message
 
 

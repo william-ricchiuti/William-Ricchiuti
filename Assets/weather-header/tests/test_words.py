@@ -1,0 +1,105 @@
+"""National Weather Service wording -> the right picture and the right kind of sentence."""
+import contextlib, io, pathlib, sys, unittest
+from datetime import datetime
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import scene
+import update_header as uh
+
+# forecast words, chance of rain in percent, what to draw, what it is, only a chance?
+WORDS = [
+    ("Sunny", 0, "clear", None, False), ("Mostly Clear", 0, "clear", None, False), ("Clear", None, "clear", None, False),
+    ("Mostly Clear And Breezy", 0, "clear", None, False), ("Partly Sunny", 0, "partly", None, False),
+    ("Partly Cloudy", None, "partly", None, False), ("Increasing Clouds", 0, "partly", None, False),
+    ("Mostly Cloudy", 10, "cloudy", None, False), ("Cloudy", 0, "cloudy", None, False),
+
+    ("Slight Chance Rain Showers", 18, "partly", "rain", True),
+    ("Chance Showers And Thunderstorms", 45, "cloudy", "thunder", True),
+    ("Isolated Showers And Thunderstorms", 15, "partly", "thunder", True),
+    ("Scattered Rain Showers", 40, "cloudy", "rain", True), ("Light Rain", 40, "cloudy", "rain", True),
+    ("Patchy Drizzle", 20, "partly", "rain", True),
+    ("Mostly Sunny then Slight Chance Showers And Thunderstorms", 20, "clear", None, False),
+
+    ("Showers And Thunderstorms", 90, "rain", "thunder", False), ("Heavy Rain", None, "rain", "rain", False),
+    ("Showers And Thunderstorms Likely", 65, "rain", "thunder", False), ("Light Rain", 80, "rain", "rain", False),
+    ("Rain Showers Likely", None, "rain", "rain", False), ("Areas Of Drizzle", 60, "rain", "rain", False),
+    ("Rain Showers Likely then Mostly Cloudy", 60, "rain", "rain", False),
+
+    ("Patchy Fog", 0, "partly", "fog", True), ("Patchy Fog then Chance Rain Showers", 30, "partly", "fog", True),
+    ("Areas Of Fog", 0, "fog", "fog", False), ("Widespread Dense Fog", 0, "fog", "fog", False),
+    ("Rain And Patchy Fog", 90, "rain", "rain", False), ("Ice Fog", 0, "fog", "fog", False),
+
+    ("Snow", 90, "snow", "snow", False), ("Chance Snow Showers", 40, "cloudy", "snow", True),
+    ("Rain And Snow", 80, "snow", "snow", False), ("Flurries", None, "snow", "snow", False),
+    ("Blizzard", None, "snow", "snow", False), ("Freezing Rain", 90, "rain", "ice", False),
+    ("Slight Chance Sleet", 20, "partly", "ice", True), ("Wintry Mix", None, "rain", "ice", False),
+
+    ("Hurricane Conditions", 90, "rain", "hurricane", False),
+    ("Hurricane Conditions Possible", 90, "rain", "hurricane", False),
+    ("Tropical Storm Conditions Expected", 90, "rain", "tropical", False),
+
+    ("Haze", 0, "fog", "haze", False), ("Areas Of Smoke", 0, "fog", "haze", False),
+    ("Blowing Dust", 0, "fog", "haze", False), ("Dust Storm", 0, "fog", "haze", False),
+
+    ("Windy", 0, "unknown", None, False), ("Areas Of Frost", 0, "unknown", None, False),
+    ("", None, "unknown", None, False), (None, None, "unknown", None, False),
+]
+NOON = datetime(2026, 10, 6, 12, 23, tzinfo=uh.TZ)
+
+
+def period(words, pop=None, temp=72):
+    return dict(shortForecast=words, temperature=temp, temperatureUnit="F", isDaytime=True,
+                probabilityOfPrecipitation={"value": pop}, relativeHumidity={"value": 50})
+
+
+def sentences(words, pop=None, temp=72):
+    """(sky drawn, every sentence the narrator can say): the line rotates by the hour."""
+    p = period(words, pop, temp)
+    said = {" ".join(uh.narrate(*uh.classify(p), "day", temp, None, .3, hour)) for hour in range(24)}
+    return uh.build(p, NOON)[0]["sky"], said
+
+
+class Vocabulary(unittest.TestCase):
+    def test_every_wording(self):
+        for words, pop, *want in WORDS:
+            with self.subTest(words=words, pop=pop):
+                self.assertEqual(list(uh.classify(period(words, pop))), want)
+
+    def test_a_chance_of_rain_does_not_pour(self):
+        sky, said = sentences("Slight Chance Rain Showers", 20)
+        self.assertEqual(sky, "partly")
+        for s in said: self.assertRegex(s, "might|umbrella")
+
+    def test_dangerous_weather_is_never_sunny_or_funny(self):
+        for words in ("Hurricane Conditions", "Hurricane Conditions Possible", "Tropical Storm Conditions"):
+            with self.subTest(words):
+                sky, said = sentences(words, 90)
+                self.assertEqual(sky, "rain")
+                for s in said: self.assertRegex(s, "Hurricane|Dangerous|Tropical")
+
+    def test_unknown_words_say_only_the_temperature_and_warn(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out): cond, message = uh.build(period("Frogs"), NOON)
+        self.assertEqual((cond["sky"], message), ("partly", ("It's 72°F", "in New Orleans.")))
+        self.assertIn("::warning::Unknown forecast words: 'Frogs'", out.getvalue())
+
+    def test_ordinary_sentences_are_unchanged(self):
+        for words, want in [("Sunny", "Sunny and 72°F in New Orleans."), ("Partly Sunny", "72°F with a few clouds rolling by."),
+                            ("Cloudy", "Gray skies and 72°F over the Quarter."), ("Rain", "It's 72°F and raining in New Orleans.")]:
+            with self.subTest(words): self.assertEqual(" ".join(uh.build(period(words), NOON)[1]), want)
+
+
+class Snow(unittest.TestCase):
+    def test_it_snows_day_and_night(self):
+        for tod in ("day", "night"):
+            with self.subTest(tod):
+                cond = dict(tod=tod, moon=.3, hot=False)
+                snowy = scene.render(dict(cond, sky="snow"), uh.STATUS, ("Snow.",))
+                white = scene.vga(scene.palette_for(dict(cond, sky="snow"))["snow"])
+                self.assertGreater(sum(p == white for p in scene._flat(snowy[0])), 300)
+                self.assertNotEqual(snowy[0].tobytes(), snowy[10].tobytes())
+                self.assertLessEqual(len({c for f in snowy for _, c in f.getcolors(1 << 16)}), 255)
+
+
+if __name__ == "__main__":
+    unittest.main()
