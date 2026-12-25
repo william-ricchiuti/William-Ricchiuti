@@ -17,6 +17,13 @@ class Workflows(unittest.TestCase):
         self.assertIn("contents: read", text)
         self.assertNotRegex(text, r": write|secrets\.|pull_request_target")
 
+    def test_the_age_of_the_picture_reaches_the_script(self):
+        text = self.read("weather-header.yml")
+        self.assertRegex(text, r"(?m)^        id: published$")
+        self.assertIn('echo "at=${at}" >> "$GITHUB_OUTPUT"', text)
+        self.assertIn("PUBLISHED_AT: ${{ steps.published.outputs.at }}", text)
+        self.assertRegex(text, r'run: python3 \S+/update_header\.py .*--published-at "\$PUBLISHED_AT"')
+
     def test_every_workflow(self):
         for path in sorted((GITHUB / "workflows").glob("*.yml")):
             text = self.read(path.name)

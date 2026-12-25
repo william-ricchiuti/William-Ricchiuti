@@ -91,6 +91,30 @@ class Vocabulary(unittest.TestCase):
             with self.subTest(words): self.assertEqual(" ".join(uh.build(period(words), NOON)[1]), want)
 
 
+class Limits(unittest.TestCase):
+    """The numbers where the picture or the sentence changes."""
+    def test_rain_is_drawn_from_55_percent(self):
+        self.assertEqual([uh.classify(period("Light Rain", pop))[0] for pop in (54, 55)], ["cloudy", "rain"])
+
+    def test_a_small_chance_leaves_some_blue_sky(self):
+        self.assertEqual([uh.classify(period("Light Rain", pop))[0] for pop in (24, 25)], ["partly", "cloudy"])
+
+    def test_cold_sentences_up_to_45_degrees(self):
+        cold = lambda temp: any("chilly" in s for s in sentences("Sunny", 0, temp)[1])
+        self.assertEqual([cold(45), cold(46)], [True, False])
+
+    def test_hot_sentences_from_a_heat_index_of_95(self):
+        hot = lambda feels: "feels like" in " ".join(uh.narrate("clear", None, False, "day", 88, feels, .3, 0))
+        self.assertEqual([hot(94), hot(95), hot(None)], [False, True, False])
+
+    def test_hot_colors_from_88_degrees_by_day(self):
+        night = NOON.replace(hour=23)
+        self.assertEqual([uh.build(period("Sunny", 0, t), when)[0]["hot"] for t, when in ((87, NOON), (88, NOON), (88, night))],
+                         [False, True, False])
+        day = dict(tod="day", sky="clear", moon=.3)
+        self.assertEqual([scene.palette_for(dict(day, hot=h)) for h in (False, True)], [scene.DAY, scene.HOT])
+
+
 class TrueSentences(unittest.TestCase):
     def test_the_moon_reads_as_english(self):
         said = [" ".join(uh.narrate("clear", None, False, "night", 60, None, i / 8, 1)) for i in range(1, 8)]
