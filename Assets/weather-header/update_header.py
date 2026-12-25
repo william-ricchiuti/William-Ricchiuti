@@ -8,9 +8,12 @@
 
   python update_header.py                     # live weather -> header.gif
   python update_header.py --mock period.json  # test with a saved forecast period
+
+If the weather service is down, the last picture stays up. --published-at says when that picture was made:
+while it is under 3 hours old the run only warns, after that it fails, so GitHub emails the owner.
 """
-import argparse, json, math, pathlib, re, sys, urllib.request
-from datetime import datetime, timezone
+import argparse, http.client, json, pathlib, re, sys, time, urllib.error, urllib.request
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import scene
@@ -22,15 +25,60 @@ STATUS = ("William Ricchiuti", "Making AI make sense")
 MAX_LINE_PX = 112                                 # narrator box must clear the cathedral spires
 
 
+RETRY_WAITS = (0, 10, 30, 60)                     # seconds before each try; the service often recovers in a minute
+MAX_FORECAST_AGE = timedelta(hours=24)            # offices update a few times a day; older means something is stuck
+MAX_PICTURE_AGE = timedelta(hours=3)
+FETCH_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError)   # network trouble or a broken answer
+
+
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/geo+json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)
+    for wait in RETRY_WAITS:
+        time.sleep(wait)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r)
+        except FETCH_ERRORS as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500 and e.code not in (404, 408, 429):
+                raise                              # our request is wrong; asking again won't help
+            error = e
+            print(f"weather service: {e}", file=sys.stderr)
+    raise error
 
 
-def current_period():
+def fahrenheit(period):
+    """Whole degrees F, or None. The API sends a plain number, or {"unitCode", "value"} in its newer format."""
+    t, unit = period.get("temperature"), period.get("temperatureUnit") or "F"
+    if isinstance(t, dict): t, unit = t.get("value"), t.get("unitCode") or "degC"
+    if t is None: return None
+    return round(t if unit.endswith("F") else t * 9 / 5 + 32)
+
+
+def pick_period(forecast, now):
+    """The hour we are in. The first one listed can be the hour before, or older if the answer was cached."""
+    stamp = forecast.get("updateTime") or forecast.get("generatedAt")
+    if stamp and now - datetime.fromisoformat(stamp) > MAX_FORECAST_AGE:
+        raise ValueError(f"the forecast is old, last updated {stamp}")
+    for p in forecast["periods"]:
+        if datetime.fromisoformat(p["startTime"]) <= now < datetime.fromisoformat(p["endTime"]):
+            if fahrenheit(p) is None: raise ValueError("this hour has no temperature")
+            return p
+    raise ValueError("no forecast for this hour")
+
+
+def current_period(now):
     pt = get(f"https://api.weather.gov/points/{LAT},{LON}")
-    return get(pt["properties"]["forecastHourly"])["properties"]["periods"][0]
+    return pick_period(get(pt["properties"]["forecastHourly"])["properties"], now)
+
+
+def fetch_failed(error, published_at, now):
+    """Exit code when there is no weather to draw: 0 while the last picture is recent, 1 once it is stale."""
+    try: age = now - datetime.fromisoformat(published_at)
+    except (TypeError, ValueError): age = None     # never published, or GitHub did not say
+    if age is not None and age < MAX_PICTURE_AGE:
+        print(f"::warning::No weather this hour, keeping the last picture: {error}"); return 0
+    how_old = "of unknown age" if age is None else f"{age.total_seconds() / 3600:.0f} hours old"
+    print(f"::error::No weather, and the picture on the profile is {how_old}: {error}"); return 1
 
 
 def moon_phase(when):
@@ -98,7 +146,7 @@ def narrate(sky, thunder, tod, temp, feels, phase, hour):
 
 def build(period, now=None):
     now = now or datetime.now(TZ)
-    temp = round(period["temperature"]) if period.get("temperatureUnit", "F") == "F" else round(period["temperature"] * 9 / 5 + 32)
+    temp = fahrenheit(period)
     rh = (period.get("relativeHumidity") or {}).get("value")
     feels = heat_index(temp, rh)
     sky, thunder = classify(period)
@@ -112,15 +160,17 @@ def build(period, now=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mock"); ap.add_argument("--out", default=str(pathlib.Path(__file__).parent / "header.gif"))
+    ap.add_argument("--published-at", help="when the picture now on the profile was made (ISO time)")
     a = ap.parse_args()
+    now = datetime.now(TZ)
     try:
-        period = json.loads(pathlib.Path(a.mock).read_text()) if a.mock else current_period()
-    except Exception as e:                         # weather service hiccup: keep the last header
-        print(f"weather fetch failed, leaving header unchanged: {e}", file=sys.stderr); return
-    cond, message = build(period)
+        period = json.loads(pathlib.Path(a.mock).read_text()) if a.mock else current_period(now)
+    except FETCH_ERRORS as e:
+        return fetch_failed(e, a.published_at, now)
+    cond, message = build(period, now)
     scene.save_gif(scene.render(cond, STATUS, message), a.out)
     print(cond["tod"], cond["sky"], "|", " / ".join(message))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

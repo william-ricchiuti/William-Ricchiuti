@@ -28,8 +28,23 @@ jobs:
       - name: Install Pillow (draws the pixels)
         run: python3 -m pip install --quiet pillow
 
+      - name: Look up when the picture on the profile was made
+        # If the weather service is down, this decides between a warning and a failed run.
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if at=$(gh api "repos/${REPO}/commits/output" --jq .commit.committer.date); then
+            echo "at=${at}" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not read the age of the picture"
+          fi
+
       - name: Paint header for current New Orleans weather
-        run: python3 Assets/weather-header/update_header.py --out header.gif
+        env:
+          PUBLISHED_AT: ${{ steps.published.outputs.at }}
+        run: python3 Assets/weather-header/update_header.py --out header.gif --published-at "$PUBLISHED_AT"
 
       - name: Publish to the output branch
         # The image lives on its own branch so hourly updates never clutter main.
