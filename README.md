@@ -6,19 +6,18 @@
 
 Independent developer in New Orleans. I build AI tools and explain them to people who don't live in code.
 
-I run Crescent City AI, by William Ricchiuti, helping New Orleans small businesses use AI without the confusion. Consulting is my main public work, and I still build and ship my own tools.
+I run [Crescent City AI](https://crescentcityai.com), helping New Orleans small businesses use AI without the confusion. Consulting is my main public work, and I still build and ship my own tools.
 
 Recent builds:
 
 - [Foxwright](https://github.com/william-ricchiuti/FoxWright): browser automation for AI agents in Firefox, with consent controls built in
 - [OpenCode goal plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin): a /goal command for OpenCode that keeps the agent working until it reports the goal done and what it checked, or hits a limit you set. In maintenance mode since OpenCode got its own /goal
 - [Installory](https://github.com/william-ricchiuti/Installory): a Mac app that shows what's installed on your Mac, including what your AI coding tools added, and what's safe to clean up
-- [Notes Backdrop](https://github.com/william-ricchiuti/notes-backdrop): your notes link graph as a live Mac wallpaper
+- [Notes Backdrop](https://github.com/william-ricchiuti/notes-backdrop): your notes' link graph as a live Mac wallpaper (beta)
 - [Live-Environment-Streams](https://github.com/william-ricchiuti/Live-Environment-Streams): a dataset of about 6,600 public live camera streams, mostly from road authorities, across 6 countries
 - [Address Bar Battery](https://github.com/william-ricchiuti/address-bar-battery): a Firefox extension that tints the address bar by battery level
+- Window tint for [Ghostty](https://github.com/william-ricchiuti/Ghostty-Window-Tint), [WezTerm](https://github.com/william-ricchiuti/Wezterm-Window-Tint) and [Hyper](https://github.com/william-ricchiuti/Hyper-WindowTint): gives each project its own color, so you can tell your terminal windows apart
 - [LocalRun](https://localrun.net): 94 browser tools that run locally on your machine
-
-[Crescent City AI](https://crescentcityai.com) · [LocalRun](https://localrun.net)
 
 🌐 [william-ricchiuti.com](https://william-ricchiuti.com)
 
