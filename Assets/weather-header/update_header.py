@@ -2,7 +2,7 @@
 """Draw the profile header for the current New Orleans weather.
 
 1. Ask the National Weather Service (api.weather.gov, no key) for the hourly forecast.
-2. Turn it into a scene: clear/partly/cloudy/rain/snow/fog, day or night from the real sunrise and sunset,
+2. Turn it into a scene: clear/partly/cloudy/rain/snow/fog/haze, day or night from the real sunrise and sunset,
    and the moon in its real phase.
 3. Write a Sierra-style narrator line (rotates each hour so it doesn't repeat all day).
 4. Render the animated GIF.
@@ -130,7 +130,7 @@ MAYBE = r"\b(slight chance|chance|isolated|scattered|few|patchy|possible)\b"
 def classify(period):
     """What to draw, what the weather is, and whether it is only a chance: (sky, kind, maybe).
 
-    sky    clear, partly, cloudy, rain, snow, fog, or unknown when the words say nothing about the sky
+    sky    clear, partly, cloudy, rain, snow, fog, haze, or unknown when the words say nothing about the sky
     kind   hurricane, danger, tropical, ice, snow, thunder, rain, fog, haze or None
     maybe  True for "Slight Chance Showers" and the like: draw the clouds, only mention the rain
     """
@@ -158,7 +158,8 @@ def classify(period):
         return cover or ("partly" if slight else "cloudy"), kind, True
     if has(r"fog|\bmist\b"):
         return (cover or "partly", "fog", True) if has("patchy") else ("fog", "fog", False)
-    if has(r"haze|smoke|dust|sand|\bash\b"): return "fog", "haze", False
+    if has(r"haze|smoke|dust|sand|\bash\b"):
+        return (cover or "partly", "haze", True) if has("patchy") else ("haze", "haze", False)
     return cover or "unknown", None, False
 
 
@@ -181,6 +182,7 @@ LINES = {
     "fog": [("Fog rolls in off the", "river. {t}°F."), ("{t}°F. The fog hides", "the skyline.")],
     "maybe_fog": [("{t}°F. Patches of fog", "off the river.")],
     "haze": [("{t}°F and hazy", "in New Orleans."), ("{t}°F. The skyline is", "lost in the haze.")],
+    "maybe_haze": [("{t}°F and hazy", "in spots.")],
     "clear_night": [("A clear {t}°F night", "in the Quarter."), ("{t}°F. The moon is", "{phase}."),
                     ("Stars over Jackson", "Square. {t}°F.")],
     "new_moon": [("A clear {t}°F night.", "No moon tonight."), ("Stars over Jackson", "Square. {t}°F.")],

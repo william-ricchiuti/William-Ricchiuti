@@ -446,7 +446,7 @@ def ui_layer(pal, status, message):
 # ---------------------------------------------------------------- scenes
 def palette_for(cond):
     if cond["tod"] == "night": return NIGHT
-    if cond["sky"] in ("rain", "cloudy", "fog", "snow"): return OVERCAST
+    if cond["sky"] in ("rain", "cloudy", "fog", "haze", "snow"): return OVERCAST
     return HOT if cond.get("hot") else DAY
 
 
@@ -499,7 +499,7 @@ def snow_cover(c):
 
 
 def render(cond, status, message):
-    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'snow'|'fog', moon 0..1, hot bool."""
+    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'snow'|'fog'|'haze', moon 0..1, hot bool."""
     night, kind = cond["tod"] == "night", cond["sky"]
     pal = palette_for(cond)
     base = Canvas(pal)
@@ -507,18 +507,18 @@ def render(cond, status, message):
     if night and kind in ("clear", "partly"): moon(base, cond.get("moon", .3))
     if not night and kind in ("clear", "partly"): sun(base)
     ckey = {"clear": "clear_night" if night else "clear_day", "partly": "partly", "cloudy": "cloudy",
-            "rain": "rain", "snow": "rain", "fog": "cloudy"}[kind]
-    clouds(base, ckey, density=26 if kind in ("cloudy", "fog") else 22)
+            "rain": "rain", "snow": "rain", "fog": "cloudy", "haze": "cloudy"}[kind]
+    clouds(base, ckey, density=26 if kind in ("cloudy", "fog", "haze") else 22)
     buildings(base, night)
     if kind == "snow": snow_cover(base)
-    fog = fog_layer(pal) if kind == "fog" else None
+    fog = fog_layer(pal) if kind in ("fog", "haze") else None
     ui = ui_layer(pal, status, message)
     car = streetcar(pal)
     star_list = stars() if night and kind in ("clear", "partly") else []
     rnd = random.Random(11)
     drops = [(rnd.randint(0, W + 30), rnd.randint(BAR, BAR + 5), rnd.randint(0, 14)) for _ in range(70)] if kind == "rain" else []
     flakes = snowflakes() if kind == "snow" else []
-    wet = kind in ("rain", "fog")
+    wet = kind in ("rain", "fog")                                # haze, smoke and dust leave the street dry
 
     frames = []
     for t in range(FRAMES):

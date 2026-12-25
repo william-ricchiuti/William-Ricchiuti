@@ -39,8 +39,9 @@ WORDS = [
     ("Tropical Storm Conditions Expected", 90, "rain", "tropical", False),
     ("Storm Surge", 90, "rain", "danger", False), ("Tornado", 90, "rain", "danger", False),
 
-    ("Haze", 0, "fog", "haze", False), ("Areas Of Smoke", 0, "fog", "haze", False),
-    ("Blowing Dust", 0, "fog", "haze", False), ("Dust Storm", 0, "fog", "haze", False),
+    ("Haze", 0, "haze", "haze", False), ("Areas Of Smoke", 0, "haze", "haze", False),
+    ("Blowing Dust", 0, "haze", "haze", False), ("Dust Storm", 0, "haze", "haze", False),
+    ("Patchy Haze", 0, "partly", "haze", True), ("Mostly Clear With Patchy Smoke", 0, "clear", "haze", True),
 
     ("Windy", 0, "unknown", None, False), ("Areas Of Frost", 0, "unknown", None, False),
     ("", None, "unknown", None, False), (None, None, "unknown", None, False),
@@ -122,6 +123,7 @@ CLAIMS = {
     r"raining|pouring|Rain on|with rain|storm rolls": lambda c, t: c["sky"] == "rain",
     r"snowing|Snow in|Snow on": lambda c, t: c["sky"] == "snow",
     r"fog hides|Fog rolls": lambda c, t: c["sky"] == "fog",
+    r"lost in the haze": lambda c, t: c["sky"] == "haze",
     r"chilly|Gumbo": lambda c, t: t <= 45,
     r"feels like|resting|shade": lambda c, t: c["tod"] == "day" and t >= 80,
     r"[Hh]urricane": lambda c, t: c["words"].startswith("Hurricane"),
@@ -159,6 +161,21 @@ class Snow(unittest.TestCase):
                 self.assertGreater(sum(p == white for p in scene._flat(snowy[0])), 300)
                 self.assertNotEqual(snowy[0].tobytes(), snowy[10].tobytes())
                 self.assertLessEqual(len({c for f in snowy for _, c in f.getcolors(1 << 16)}), 255)
+
+
+class Haze(unittest.TestCase):
+    def test_haze_leaves_the_street_dry(self):
+        """Fog mirrors the lights on a wet street. Haze looks the same above the street, which stays dry."""
+        for tod in ("day", "night"):
+            with self.subTest(tod):
+                cond = dict(tod=tod, moon=.3, hot=False)
+                fog, haze = (scene.render(dict(cond, sky=s), uh.STATUS, ("Hi.",))[0] for s in ("fog", "haze"))
+                above = (0, 0, scene.W, scene.GROUND)
+                self.assertEqual(fog.crop(above).tobytes(), haze.crop(above).tobytes())
+                mirrored = {scene.vga(scene.palette_for(dict(cond, sky="haze"))[c]) for c in ("refl0", "refl1")}
+                street = (0, scene.GROUND + 4, scene.W, scene.H)
+                seen = lambda im: mirrored & {c for _, c in im.crop(street).getcolors(1 << 16)}
+                self.assertEqual((bool(seen(fog)), bool(seen(haze))), (True, False))
 
 
 if __name__ == "__main__":
