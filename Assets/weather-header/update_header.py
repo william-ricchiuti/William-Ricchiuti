@@ -136,6 +136,7 @@ def heat_index(t, rh):
 
 
 MAYBE = r"\b(slight chance|chance|isolated|scattered|few|patchy|possible)\b"
+PRECIP = r"rain|shower|drizzle|sprinkle|thunder|t-?storm|snow|flurr|blizzard|sleet|\bice\b(?! (fog|crystals))|wintry mix|freezing spray"
 
 
 def classify(period):
@@ -153,6 +154,12 @@ def classify(period):
     if has(r"hurricane"): return "rain", "hurricane", False
     if has(r"storm surge|tornado"): return "rain", "danger", False
     if has(r"tropical (storm|depression)"): return "rain", "tropical", False
+    sure, chancy = [], False                         # the parts that are not just a chance
+    for part in now.split(" and "):                  # "Chance Showers And Thunderstorms": the chance covers both
+        chancy = re.search(MAYBE, part) is not None or (chancy and "likely" not in part and re.search(PRECIP, part) is not None)
+        if not chancy: sure.append(part)
+    if (pop or 0) >= 55 and re.search(PRECIP, " and ".join(sure)):
+        now = " and ".join(sure)                     # "Showers Likely And Slight Chance Thunderstorms": go by the showers
     kind = ("ice" if has(r"freezing (rain|drizzle|spray)|sleet|\bice\b(?! (fog|crystals))|wintry mix") else
             "snow" if has(r"snow|flurr|blizzard") else
             "thunder" if has(r"thunder|t-?storm") else
@@ -162,9 +169,9 @@ def classify(period):
              "clear" if has(r"sunny|clear|\bfair\b") else None)
     if kind:
         maybe = has(MAYBE) or (pop is not None and pop < 55)     # the weather service says "likely" from 60%
-        if maybe and (pop or 0) >= 55 and has(r"patchy (dense |freezing )?(fog|haze|smoke|frost)"):
-            maybe = has(r"chance|isolated|scattered|possible")   # "Rain And Patchy Fog": only the fog is patchy
         if not maybe: return "snow" if kind == "snow" else "rain", kind, False
+        if kind == "rain" and any(re.search(r"fog|\bmist\b", part) for part in sure):
+            return "fog", "fog", False                   # "Areas Of Fog And Slight Chance Rain": the fog is there now
         slight = has(r"slight chance|isolated|few") or (pop is not None and pop < 25)
         return cover or ("partly" if slight else "cloudy"), kind, True
     if has(r"fog|\bmist\b"):

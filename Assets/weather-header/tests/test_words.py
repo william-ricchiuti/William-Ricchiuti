@@ -29,6 +29,16 @@ WORDS = [
     ("Areas Of Fog", 0, "fog", "fog", False), ("Widespread Dense Fog", 0, "fog", "fog", False),
     ("Rain And Patchy Fog", 90, "rain", "rain", False), ("Ice Fog", 0, "fog", "fog", False),
 
+    # Two kinds of weather, one certain and one not: go by the certain one.
+    ("Showers Likely And Slight Chance Thunderstorms", 65, "rain", "rain", False),
+    ("Chance Thunderstorms And Showers Likely", 70, "rain", "rain", False),
+    ("Scattered Showers And Thunderstorms", 60, "cloudy", "thunder", True),
+    ("Rain And Slight Chance Snow", 80, "rain", "rain", False),
+    ("Rain Likely And Chance Freezing Rain", 70, "rain", "rain", False),
+    ("Slight Chance Light Rain And Areas Of Fog", 20, "fog", "fog", False),
+    ("Areas Of Dense Fog And Slight Chance Light Rain", 20, "fog", "fog", False),
+    ("Chance Rain And Patchy Fog", 40, "cloudy", "rain", True),
+
     ("Snow", 90, "snow", "snow", False), ("Chance Snow Showers", 40, "cloudy", "snow", True),
     ("Rain And Snow", 80, "snow", "snow", False), ("Flurries", None, "snow", "snow", False),
     ("Blizzard", None, "snow", "snow", False), ("Freezing Rain", 90, "rain", "ice", False),
