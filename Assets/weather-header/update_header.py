@@ -131,7 +131,7 @@ def classify(period):
     """What to draw, what the weather is, and whether it is only a chance: (sky, kind, maybe).
 
     sky    clear, partly, cloudy, rain, snow, fog, or unknown when the words say nothing about the sky
-    kind   hurricane, tropical, ice, snow, thunder, rain, fog, haze or None
+    kind   hurricane, danger, tropical, ice, snow, thunder, rain, fog, haze or None
     maybe  True for "Slight Chance Showers" and the like: draw the clouds, only mention the rain
     """
     text = (period.get("shortForecast") or "").lower()
@@ -139,7 +139,8 @@ def classify(period):
     pop = (period.get("probabilityOfPrecipitation") or {}).get("value")
     has = lambda words: re.search(words, now) is not None
 
-    if has(r"hurricane|storm surge|tornado"): return "rain", "hurricane", False
+    if has(r"hurricane"): return "rain", "hurricane", False
+    if has(r"storm surge|tornado"): return "rain", "danger", False
     if has(r"tropical (storm|depression)"): return "rain", "tropical", False
     kind = ("ice" if has(r"freezing (rain|drizzle|spray)|sleet|\bice\b(?! (fog|crystals))|wintry mix") else
             "snow" if has(r"snow|flurr|blizzard") else
@@ -170,12 +171,13 @@ LINES = {
     "maybe_thunder": [("{t}°F. Thunder might", "roll in later."), ("{t}°F. Maybe a storm,", "maybe just talk.")],
     "maybe_snow": [("{t}°F. It might even", "snow, cher."), ("Snow? In this town?", "Maybe. {t}°F.")],
     "maybe_ice": [("{t}°F. It might turn", "icy. Step carefully.")],
-    "snow": [("Snow in the Quarter!", "{t}°F, cher."), ("{t}°F. Snow on the", "streetcar tracks."),
+    "snow": [("Snow in the Quarter!", "{t}°F, cher."), ("{t}°F. Snow on the", "balconies."),
              ("It's {t}°F and snowing", "in New Orleans.")],
     "ice": [("{t}°F and icy.", "Go slow out there."), ("Ice in New Orleans.", "{t}°F. Stay in.")],
     # Dangerous weather gets plain words and no jokes.
     "tropical": [("Tropical storm", "weather. {t}°F."), ("Tropical weather.", "Follow local alerts.")],
     "hurricane": [("Hurricane weather.", "Follow local alerts."), ("Dangerous weather.", "Follow local alerts.")],
+    "danger": [("Dangerous weather.", "Follow local alerts.")],
     "fog": [("Fog rolls in off the", "river. {t}°F."), ("{t}°F. The fog hides", "the skyline.")],
     "maybe_fog": [("{t}°F. Patches of fog", "off the river.")],
     "haze": [("{t}°F and hazy", "in New Orleans."), ("{t}°F. The skyline is", "lost in the haze.")],
@@ -214,6 +216,7 @@ def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
     for k in range(len(opts)):                         # rotate by hour; skip any line that is untrue or too wide
         a, b = opts[(hour + k) % len(opts)]
         if b in ONLY_WHEN and not ONLY_WHEN[b](sky, temp): continue
+        if b == "past the moon." and phase_name(phase) == "new": continue     # there is no moon to see
         lines = tuple(s.format(t=temp, fl=feels or temp, phase=phase_words(phase)) for s in (a, b))
         if all(scene.text_width(l) <= MAX_LINE_PX for l in lines): return lines
     return tuple(s.format(t=temp) for s in LINES["unknown"][0])

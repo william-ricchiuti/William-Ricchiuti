@@ -1,5 +1,5 @@
 """National Weather Service wording -> the right picture and the right kind of sentence."""
-import contextlib, io, pathlib, sys, unittest
+import contextlib, io, pathlib, re, sys, unittest
 from datetime import datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -37,6 +37,7 @@ WORDS = [
     ("Hurricane Conditions", 90, "rain", "hurricane", False),
     ("Hurricane Conditions Possible", 90, "rain", "hurricane", False),
     ("Tropical Storm Conditions Expected", 90, "rain", "tropical", False),
+    ("Storm Surge", 90, "rain", "danger", False), ("Tornado", 90, "rain", "danger", False),
 
     ("Haze", 0, "fog", "haze", False), ("Areas Of Smoke", 0, "fog", "haze", False),
     ("Blowing Dust", 0, "fog", "haze", False), ("Dust Storm", 0, "fog", "haze", False),
@@ -105,6 +106,47 @@ class TrueSentences(unittest.TestCase):
             with self.subTest(sky):
                 said = [uh.narrate(sky, None, False, "day", 95, 104, .3, h)[1] for h in range(24)]
                 self.assertEqual("Stay in the shade." in said, want)
+
+
+# What a sentence claims -> when that is true of the picture. The hour decides the line, so try them all.
+CLAIMS = {
+    r"No moon": lambda c, t: c["tod"] == "night" and c["sky"] == "clear" and uh.phase_name(c["moon"]) == "new",
+    r"moon is|past the moon": lambda c, t: c["tod"] == "night" and c["sky"] in ("clear", "partly") and uh.phase_name(c["moon"]) != "new",
+    r"Stars over": lambda c, t: c["tod"] == "night" and c["sky"] == "clear",
+    r"No stars|night": lambda c, t: c["tod"] == "night",
+    r"No stars|[Oo]vercast|Gray skies|A cloudy": lambda c, t: c["sky"] == "cloudy",
+    r"Sunny|Blue skies": lambda c, t: c["tod"] == "day" and c["sky"] == "clear",
+    r"Partly sunny": lambda c, t: c["tod"] == "day" and c["sky"] == "partly",
+    r"and clear|A clear": lambda c, t: c["sky"] == "clear",
+    r"[Ff]ew clouds|a few": lambda c, t: c["sky"] == "partly",
+    r"raining|pouring|Rain on|with rain|storm rolls": lambda c, t: c["sky"] == "rain",
+    r"snowing|Snow in|Snow on": lambda c, t: c["sky"] == "snow",
+    r"fog hides|Fog rolls": lambda c, t: c["sky"] == "fog",
+    r"chilly|Gumbo": lambda c, t: t <= 45,
+    r"feels like|resting|shade": lambda c, t: c["tod"] == "day" and t >= 80,
+    r"[Hh]urricane": lambda c, t: c["words"].startswith("Hurricane"),
+}
+
+
+class EverySentenceFitsThePicture(unittest.TestCase):
+    def test_all_words_hours_moons_and_temperatures(self):
+        checked = set()
+        for words, pop, *_ in WORDS:
+            for day in range(0, 30, 2):                    # one whole moon cycle, new moon on 9 December 2026
+                for hour in range(24):
+                    temp = (30, 60, 84, 95)[(day // 2 + hour) % 4]
+                    now = datetime(2026, 12, 1 + day, hour, 23, tzinfo=uh.TZ)
+                    with contextlib.redirect_stdout(io.StringIO()): cond, message = uh.build(period(words, pop, temp), now)
+                    said = " ".join(message)
+                    for claim, true in CLAIMS.items():
+                        if not re.search(claim, said): continue
+                        checked.add(claim)
+                        self.assertTrue(true(dict(cond, words=words or ""), temp), (words, temp, now, cond, said))
+        self.assertEqual(checked, set(CLAIMS))
+
+    def test_no_moon_sentence_under_a_new_moon(self):
+        now = datetime(2026, 12, 9, 22, 23, tzinfo=uh.TZ)
+        self.assertEqual(uh.build(period("Partly Cloudy"), now)[1], ("A few clouds tonight.", "72°F."))
 
 
 class Snow(unittest.TestCase):
