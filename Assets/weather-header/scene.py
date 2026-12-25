@@ -591,6 +591,7 @@ def save_gif(frames, out):
             q = Image.new("P", im.size); q.putpalette(flat); q.putdata([TR if x == y else y for x, y in zip(a, b)])
             q.info["transparency"] = TR; out_frames.append(q)
         prev = p
+    # palette= makes all frames share one color table; without it Pillow stores the same table again in every frame
     out_frames[0].save(out, save_all=True, append_images=out_frames[1:], duration=FRAME_MS, loop=0,
-                       disposal=1, optimize=False, transparency=TR)
+                       disposal=1, optimize=False, transparency=TR, palette=bytes(flat))
     return len(colors)
