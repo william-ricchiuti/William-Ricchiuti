@@ -11,7 +11,7 @@
   python update_header.py --mock period.json  # test with a saved forecast period
 
 If the weather service is down, the last picture stays up. --published-at says when that picture was made:
-while it is under 3 hours old the run only warns, after that it fails, so GitHub emails the owner.
+once it is 3 hours old, one run a day fails, so GitHub can email the owner. The other runs only warn.
 """
 import argparse, http.client, json, math, pathlib, re, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -29,7 +29,10 @@ MAX_LINE_PX = 112                                 # narrator box must clear the 
 RETRY_WAITS = (0, 10, 30, 60)                     # seconds before each try; the service often recovers in a minute
 MAX_FORECAST_AGE = timedelta(hours=24)            # offices update a few times a day; older means something is stuck
 MAX_PICTURE_AGE = timedelta(hours=3)
-FETCH_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError)   # network trouble or a broken answer
+# During a long outage only the run in this hour fails (9 or 10 AM in New Orleans): one email a day, not one an hour.
+ALARM_HOUR_UTC = 15
+FETCH_ERRORS = (OSError, http.client.HTTPException, ValueError, KeyError,      # network trouble or a broken answer
+                TypeError, AttributeError)                                    # an answer in a shape we don't know
 
 
 def get(url):
@@ -55,6 +58,13 @@ def fahrenheit(period):
     return round(t if unit.endswith("F") else t * 9 / 5 + 32)
 
 
+def number(period, field):
+    """A side value like the humidity, or None when it is missing or not a number."""
+    v = period.get(field)
+    if isinstance(v, dict): v = v.get("value")
+    return v if isinstance(v, (int, float)) else None
+
+
 def pick_period(forecast, now):
     """The hour we are in. The first one listed can be the hour before, or older if the answer was cached."""
     stamp = forecast.get("updateTime") or forecast.get("generatedAt")
@@ -73,13 +83,14 @@ def current_period(now):
 
 
 def fetch_failed(error, published_at, now):
-    """Exit code when there is no weather to draw: 0 while the last picture is recent, 1 once it is stale."""
+    """Exit code when there is no weather to draw: 0 is a warning, 1 a failed run."""
     try: age = now - datetime.fromisoformat(published_at)
     except (TypeError, ValueError): age = None     # never published, or GitHub did not say
-    if age is not None and age < MAX_PICTURE_AGE:
-        print(f"::warning::No weather this hour, keeping the last picture: {error}"); return 0
     how_old = "of unknown age" if age is None else f"{age.total_seconds() / 3600:.0f} hours old"
-    print(f"::error::No weather, and the picture on the profile is {how_old}: {error}"); return 1
+    stale = age is None or age >= MAX_PICTURE_AGE
+    alarm = stale and now.astimezone(timezone.utc).hour == ALARM_HOUR_UTC
+    print(f"::{'error' if alarm else 'warning'}::No weather, keeping the last picture, which is {how_old}: {error}")
+    return int(alarm)
 
 
 def sun_altitude(when):
@@ -134,9 +145,9 @@ def classify(period):
     kind   hurricane, danger, tropical, ice, snow, thunder, rain, fog, haze or None
     maybe  True for "Slight Chance Showers" and the like: draw the clouds, only mention the rain
     """
-    text = (period.get("shortForecast") or "").lower()
+    text = str(period.get("shortForecast") or "").lower()
     now = re.split(r"\bthen\b", text)[0]             # "Sunny then Chance Showers": the hour starts sunny
-    pop = (period.get("probabilityOfPrecipitation") or {}).get("value")
+    pop = number(period, "probabilityOfPrecipitation")
     has = lambda words: re.search(words, now) is not None
 
     if has(r"hurricane"): return "rain", "hurricane", False
@@ -227,8 +238,7 @@ def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
 def build(period, now=None):
     now = now or datetime.now(TZ)
     temp = fahrenheit(period)
-    rh = (period.get("relativeHumidity") or {}).get("value")
-    feels = heat_index(temp, rh)
+    feels = heat_index(temp, number(period, "relativeHumidity"))
     sky, kind, maybe = classify(period)
     tod = "day" if is_day(now) else "night"
     phase = moon_phase(now.astimezone(timezone.utc))
