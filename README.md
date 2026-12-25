@@ -1,6 +1,6 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/william-ricchiuti/William-Ricchiuti/output/header.gif"
-       alt="William Ricchiuti, Making AI make sense. A New Orleans street drawn like a 1990s PC adventure game, with a narrator box describing the real weather right now."
+       alt="William Ricchiuti, Making AI make sense. A New Orleans street drawn like a 1990s PC adventure game, with a streetcar passing and a narrator box giving this hour's weather forecast."
        width="768">
 </p>
 
@@ -11,10 +11,10 @@ I run Crescent City AI, by William Ricchiuti, helping New Orleans small business
 Recent builds:
 
 - [Foxwright](https://github.com/william-ricchiuti/FoxWright): browser automation for AI agents in Firefox, with consent controls built in
-- [OpenCode goal plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin): a /goal command for OpenCode that keeps the agent working until it proves the goal is done, now in maintenance mode since native /goal shipped
+- [OpenCode goal plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin): a /goal command for OpenCode that keeps the agent working until it reports the goal done and what it checked, or hits a limit you set. In maintenance mode since OpenCode got its own /goal
 - [Installory](https://github.com/william-ricchiuti/Installory): a Mac app that shows what's installed on your Mac, including what your AI coding tools added, and what's safe to clean up
 - [Notes Backdrop](https://github.com/william-ricchiuti/notes-backdrop): your notes link graph as a live Mac wallpaper
-- [Live-Environment-Streams](https://github.com/william-ricchiuti/Live-Environment-Streams): a dataset of 6,903 public live camera streams, mostly from road authorities, across 6 countries
+- [Live-Environment-Streams](https://github.com/william-ricchiuti/Live-Environment-Streams): a dataset of about 6,600 public live camera streams, mostly from road authorities, across 6 countries
 - [Address Bar Battery](https://github.com/william-ricchiuti/address-bar-battery): a Firefox extension that tints the address bar by battery level
 - [LocalRun](https://localrun.net): 94 browser tools that run locally on your machine
 
@@ -22,4 +22,4 @@ Recent builds:
 
 🌐 [william-ricchiuti.com](https://william-ricchiuti.com)
 
-<sub>The header is real pixel art (256×96, VGA colors) redrawn every hour from the National Weather Service forecast for New Orleans.</sub>
+<sub>The header is real pixel art (256×96, VGA colors) redrawn about every hour from the National Weather Service forecast for that hour in New Orleans.</sub>
