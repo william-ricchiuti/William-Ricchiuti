@@ -2,8 +2,9 @@ name: Weather header
 
 on:
   schedule:
-    - cron: "7 * * * *"   # every hour at :07 (GitHub may run it a few minutes late)
+    - cron: "23 * * * *"   # every hour at :23. The start of the hour is GitHub's busiest time, when runs get late or dropped
   workflow_dispatch:       # "Run workflow" button for a manual refresh
+  # Never add pull_request here: this job can write to the repository. Pull requests get tests.yml instead.
   push:
     branches: [main]
     paths:
@@ -11,22 +12,23 @@ on:
       - ".github/workflows/weather-header.yml"
 
 permissions:
-  contents: write
+  contents: write            # to push the picture to the output branch, nothing else
 
 concurrency:
   group: weather-header
-  cancel-in-progress: true
+  cancel-in-progress: false  # let a slow run finish instead of losing that hour
 
 jobs:
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Install Pillow (draws the pixels)
-        run: python3 -m pip install --quiet pillow
+        run: python3 -m pip install --quiet -r Assets/weather-header/requirements.txt
 
       - name: Look up when the picture on the profile was made
         # If the weather service is down, this decides between a warning and a failed run.
@@ -49,6 +51,7 @@ jobs:
       - name: Publish to the output branch
         # The image lives on its own branch so hourly updates never clutter main.
         if: hashFiles('header.gif') != ''
+        # The token is only in the push address: git does not save it, and GitHub hides it in the log.
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
