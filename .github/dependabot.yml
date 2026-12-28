@@ -1,0 +1,15 @@
+# One round of update pull requests a month: the pinned checkout action and Pillow.
+#
+# Merging them also keeps the hourly header alive. GitHub switches off scheduled workflows in a public
+# repository after 60 days without activity, and the hourly pushes to the output branch may not count.
+# GitHub sends an email first. Any commit to main helps; the switch is under Actions > Weather header.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: pip
+    directory: /Assets/weather-header
+    schedule:
+      interval: monthly

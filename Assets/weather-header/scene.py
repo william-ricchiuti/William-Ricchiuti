@@ -5,18 +5,16 @@ Conditions are produced the way those games did it: one drawing, different
 palettes (day / overcast / night) plus weather layers (clouds, rain, fog, stars,
 sun, a moon in its real phase). Output: an animated GIF at an exact 3x scale.
 """
-import math, random, pathlib
+import math, random
 
 
 def _flat(im):
     """Pixel list; works on old and new Pillow."""
     return im.get_flattened_data() if hasattr(im, "get_flattened_data") else list(im.getdata())
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 W, H, SCALE, FRAMES, FRAME_MS = 256, 96, 3, 150, 90
 BAR, GROUND = 12, 79
-HERE = pathlib.Path(__file__).parent
-FONT = str(HERE / "fonts" / "PixelifySans-Regular.ttf")
 BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
@@ -54,7 +52,7 @@ NIGHT = dict(
     walk="#4a4a58", walkH="#5c5c6c", curb="#24242c", st0="#16161e", st1="#1e1e28", rail="#4c4c5c",
     refl0="#5c4a30", refl1="#7c6440",
     carG="#3e5a2c", carG2="#2c4220", carR="#22341a", cream="#b8ac7c", carW="#e8d08c", red="#8c2c24", head="#fce098",
-    tire="#0c0c0c", rain="#6c7ca4", rainH="#a4b4d4", splash="#8898bc",
+    tire="#0c0c0c", rain="#6c7ca4", rainH="#a4b4d4", splash="#8898bc", snow="#dce0f0", snowS="#8c90ac",
     moon="#f0ecd0", moonD="#2c2c48", star0="#f4f0d8", star1="#9c9cbc", star2="#4c4c74",
     sun="#fcf4c8", sunH="#f8e8a0", fog="#5c5474", fog2="#7c7090",
 )
@@ -73,7 +71,7 @@ DAY = dict(NIGHT,
     walk="#8c8c94", walkH="#a4a4ac", curb="#5c5c64", st0="#4c4c54", st1="#585860", rail="#8c8c9c",
     refl0="#6c747c", refl1="#848c94",
     carG="#4c7c38", carG2="#3c6428", carR="#2c4c24", cream="#e4d8a4", carW="#a4bccc", red="#a83c2c", head="#e8e8d8",
-    rain="#8c98ac", rainH="#c4ccd8", splash="#a4acbc",
+    rain="#8c98ac", rainH="#c4ccd8", splash="#a4acbc", snow="#fcfcfc", snowS="#ccd0d8",
 )
 # overcast day: same drawing, desaturated, gray sky
 OVERCAST = {k: gray(v, .45) for k, v in DAY.items()}
@@ -326,21 +324,6 @@ def streetcar(pal):
 
 
 
-# Hand-drawn 5x7 digits (the font's 5 reads as an S and its 7 as a 1 at this size).
-DIGITS = {
-    "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
-    "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
-    "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
-    "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
-    "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
-    "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
-    "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
-    "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
-    "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
-    "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
-    "°": [".#.", "#.#", ".#."],
-}
-
 # Hand-drawn bitmap font: every character the header can show. Rows 0-6 are cap height,
 # lowercase x-height is rows 2-6, rows 7-8 are descenders. Capitals and digits are 5 wide,
 # lowercase 4 (m, v, w 5). Distinct shapes for look-alikes: O/0, l/I/1, S/5.
@@ -369,6 +352,16 @@ FONT5 = {
     "V": ["#...#", "#...#", "#...#", "#...#", ".#.#.", ".#.#.", "..#.."],
     "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
     "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+    "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+    "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+    "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+    "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
+    "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+    "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+    "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+    "7": ["#####", "....#", "...#.", "..#..", "..#..", "..#..", "..#.."],
+    "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+    "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
     "a": ["....", "....", ".##.", "...#", ".###", "#..#", ".###"],
     "b": ["#...", "#...", "###.", "#..#", "#..#", "#..#", "###."],
     "c": ["....", "....", ".###", "#...", "#...", "#...", ".###"],
@@ -406,39 +399,23 @@ FONT5 = {
     "°": [".#.", "#.#", ".#."],
 }
 
-GLYPH_TOP = 4          # where the font's cap height starts when drawn at y=0 (size 11)
-
-
-_GLYPHS = {}
+GLYPH_TOP = 4          # blank rows above a capital when text is drawn at y=0
 SPACE_W, GAP = 3, 1
 
 
-def glyph(ch, size=11):
-    """Bitmap for one character: the font rendered with no smoothing, trimmed to its
-    exact ink width (digits use the hand-drawn set). Returns (width, [(x, y), ...])."""
-    if ch in _GLYPHS: return _GLYPHS[ch]
-    rows = FONT5.get(ch) or DIGITS.get(ch)
-    if rows:
-        g = (len(rows[0]), [(x, GLYPH_TOP + y) for y, r in enumerate(rows) for x, c in enumerate(r) if c == "#"])
-    elif ch == " ":
-        g = (SPACE_W, [])
-    else:
-        im = Image.new("1", (24, 20), 0); d = ImageDraw.Draw(im); d.fontmode = "1"
-        d.text((4, 0), ch, font=ImageFont.truetype(FONT, size), fill=1)
-        bb = im.getbbox()
-        if not bb: g = (SPACE_W, [])
-        else:
-            x0, x1 = bb[0], bb[2]
-            g = (x1 - x0, [(x - x0, y) for y in range(20) for x in range(x0, x1) if im.getpixel((x, y))])
-    _GLYPHS[ch] = g
-    return g
+def glyph(ch):
+    """Bitmap for one character. Returns (width, [(x, y), ...])."""
+    if ch == " ": return SPACE_W, []
+    if ch not in FONT5: raise ValueError(f"no drawing for the character {ch!r}: add it to FONT5")
+    rows = FONT5[ch]
+    return len(rows[0]), [(x, GLYPH_TOP + y) for y, r in enumerate(rows) for x, c in enumerate(r) if c == "#"]
 
 
-def text_width(s, size=11):
+def text_width(s):
     return sum(glyph(ch)[0] for ch in s) + GAP * max(0, len(s) - 1)
 
 
-def draw_text(img, x, y, s, fill, size=11):
+def draw_text(img, x, y, s, fill):
     """True bitmap text: whole-pixel glyph widths and an even 1 px gap between letters."""
     px = img.load(); x = round(x)
     for ch in s:
@@ -452,7 +429,6 @@ def draw_text(img, x, y, s, fill, size=11):
 def ui_layer(pal, status, message):
     c = Canvas(pal)
     c.rect(0, 0, W - 1, BAR - 2, "barBg"); c.hline(0, W - 1, BAR - 1, "rule")
-    f = ImageFont.truetype(FONT, 11)
     w = max(int(text_width(l)) for l in message) + 10; h = 9 * len(message) + 6
     x0, y0 = BOX_RECT[0], BOX_RECT[1]; x1, y1 = x0 + w, y0 + h
     c.rect(x0, y0, x1, y1, "boxBg")
@@ -470,7 +446,7 @@ def ui_layer(pal, status, message):
 # ---------------------------------------------------------------- scenes
 def palette_for(cond):
     if cond["tod"] == "night": return NIGHT
-    if cond["sky"] in ("rain", "cloudy", "fog"): return OVERCAST
+    if cond["sky"] in ("rain", "cloudy", "fog", "haze", "snow"): return OVERCAST
     return HOT if cond.get("hot") else DAY
 
 
@@ -503,8 +479,27 @@ def wet_reflections(c, t, night):
             shift, shrink = ((k + t // 2 + i) % 3) - 1, k // 4
             c.hline(x0 + shift + shrink, x1 + shift - shrink, y, "refl1" if k < ln // 2 else "refl0")
 
+
+SNOW_H = GROUND + 8 - BAR      # flakes fall from the status bar to the street
+
+
+def snowflakes(n=90):
+    """Near flakes are two pixels wide and fall twice as fast as the far ones."""
+    rnd = random.Random(13)
+    return [(rnd.randrange(W), rnd.randrange(SNOW_H), i % 3 == 0, rnd.randrange(4)) for i in range(n)]
+
+
+def snow_cover(c):
+    """A thin white dusting on the roofs, the balcony and the sidewalk."""
+    for x0 in (39, 61, 83):                                      # shotgun houses
+        c.line(x0 - 1, 64, x0 + 10, 54, "snow"); c.line(x0 + 10, 54, x0 + 21, 64, "snow")
+    c.hline(171, 185, 60, "snow"); c.hline(166, 190, 61, "snowS")   # Superdome
+    c.hline(204, 254, 52, "snow"); c.hline(204, 254, 63, "snow")    # townhouse roof and balcony
+    c.dither(0, GROUND, W - 1, GROUND + 1, "snow", "snowS", .3)
+
+
 def render(cond, status, message):
-    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'fog', moon 0..1, hot bool."""
+    """cond: tod 'day'|'night', sky 'clear'|'partly'|'cloudy'|'rain'|'snow'|'fog'|'haze', moon 0..1, hot bool."""
     night, kind = cond["tod"] == "night", cond["sky"]
     pal = palette_for(cond)
     base = Canvas(pal)
@@ -512,16 +507,18 @@ def render(cond, status, message):
     if night and kind in ("clear", "partly"): moon(base, cond.get("moon", .3))
     if not night and kind in ("clear", "partly"): sun(base)
     ckey = {"clear": "clear_night" if night else "clear_day", "partly": "partly", "cloudy": "cloudy",
-            "rain": "rain", "fog": "cloudy"}[kind]
-    clouds(base, ckey, density=26 if kind in ("cloudy", "fog") else 22)
+            "rain": "rain", "snow": "rain", "fog": "cloudy", "haze": "cloudy"}[kind]
+    clouds(base, ckey, density=26 if kind in ("cloudy", "fog", "haze") else 22)
     buildings(base, night)
-    fog = fog_layer(pal) if kind == "fog" else None
+    if kind == "snow": snow_cover(base)
+    fog = fog_layer(pal) if kind in ("fog", "haze") else None
     ui = ui_layer(pal, status, message)
     car = streetcar(pal)
     star_list = stars() if night and kind in ("clear", "partly") else []
     rnd = random.Random(11)
     drops = [(rnd.randint(0, W + 30), rnd.randint(BAR, BAR + 5), rnd.randint(0, 14)) for _ in range(70)] if kind == "rain" else []
-    wet = kind in ("rain", "fog")
+    flakes = snowflakes() if kind == "snow" else []
+    wet = kind in ("rain", "fog")                                # haze, smoke and dust leave the street dry
 
     frames = []
     for t in range(FRAMES):
@@ -541,6 +538,11 @@ def render(cond, status, message):
             s = (t + ph) % 15; x, y = x0 - s * 2, y0 + s * 6
             if y >= GROUND + 3: c.p(x, GROUND + 3 + (x % 5), "splash"); continue
             c.p(x, y, "rainH"); c.p(x, y + 1, "rain"); c.p(x - 1, y + 2, "rain")
+        for x, y, near, ph in flakes:                            # one full fall per loop, so the GIF has no seam
+            y = BAR + (y + t * (2 if near else 1) * SNOW_H // FRAMES) % SNOW_H
+            x = (x + (0, 1, 1, 0)[(t * 12 // FRAMES + ph) % 4]) % W
+            c.p(x, y, "snow" if near else "snowS")
+            if near: c.p(x + 1, y, "snow")
         c.im.alpha_composite(ui)
         frames.append(c.im.convert("RGB"))
     return frames
@@ -565,6 +567,7 @@ def save_gif(frames, out):
             q = Image.new("P", im.size); q.putpalette(flat); q.putdata([TR if x == y else y for x, y in zip(a, b)])
             q.info["transparency"] = TR; out_frames.append(q)
         prev = p
+    # palette= makes all frames share one color table; without it Pillow stores the same table again in every frame
     out_frames[0].save(out, save_all=True, append_images=out_frames[1:], duration=FRAME_MS, loop=0,
-                       disposal=1, optimize=False, transparency=TR)
+                       disposal=1, optimize=False, transparency=TR, palette=bytes(flat))
     return len(colors)
