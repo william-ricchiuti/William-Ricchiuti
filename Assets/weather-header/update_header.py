@@ -4,7 +4,7 @@
 1. Ask the National Weather Service (api.weather.gov, no key) for the hourly forecast.
 2. Turn it into a scene: clear/partly/cloudy/rain/snow/fog/haze, day or night from the real sunrise and sunset,
    and the moon in its real phase.
-3. Write a Sierra-style narrator line (rotates each hour so it doesn't repeat all day).
+3. Write what the robot fortune teller says (rotates each hour so it doesn't repeat all day).
 4. Render the animated GIF.
 
   python update_header.py                     # live weather -> header.gif
@@ -22,8 +22,6 @@ import scene
 LAT, LON = 29.9511, -90.0715                     # French Quarter
 UA = "william-ricchiuti-profile-header (github.com/william-ricchiuti)"
 TZ = ZoneInfo("America/Chicago")
-STATUS = ("William Ricchiuti", "Making AI make sense")
-MAX_LINE_PX = 112                                 # narrator box must clear the cathedral spires
 
 
 RETRY_WAITS = (0, 10, 30, 60)                     # seconds before each try; the service often recovers in a minute
@@ -197,16 +195,16 @@ LINES = {
     "tropical": [("Tropical storm", "weather. {t}°F."), ("Tropical weather.", "Follow local alerts.")],
     "hurricane": [("Hurricane weather.", "Follow local alerts."), ("Dangerous weather.", "Follow local alerts.")],
     "danger": [("Dangerous weather.", "Follow local alerts.")],
-    "fog": [("Fog rolls in off the", "river. {t}°F."), ("{t}°F. The fog hides", "the skyline.")],
+    "fog": [("Fog rolls in off the", "river. {t}°F."), ("{t}°F. The fog hides", "the cathedral.")],
     "maybe_fog": [("{t}°F. Patches of fog", "off the river.")],
-    "haze": [("{t}°F and hazy", "in New Orleans."), ("{t}°F. The skyline is", "lost in the haze.")],
+    "haze": [("{t}°F and hazy", "in New Orleans."), ("{t}°F. The street fades", "into the haze.")],
     "maybe_haze": [("{t}°F and hazy", "in spots.")],
     "clear_night": [("A clear {t}°F night", "in the Quarter."), ("{t}°F. The moon is", "{phase}."),
                     ("Stars over Jackson", "Square. {t}°F.")],
     "new_moon": [("A clear {t}°F night.", "No moon tonight."), ("Stars over Jackson", "Square. {t}°F.")],
     "partly_night": [("{t}°F. Clouds drift", "past the moon."), ("A few clouds tonight.", "{t}°F.")],
     "cloudy_night": [("A cloudy {t}°F night", "in New Orleans."), ("No stars tonight.", "{t}°F and overcast.")],
-    "clear_day": [("Sunny and {t}°F", "in New Orleans."), ("{t}°F and clear.", "Nice day for a ride."),
+    "clear_day": [("Sunny and {t}°F", "in New Orleans."), ("{t}°F and clear.", "Nice day for a walk."),
                   ("Blue skies over the", "Quarter. {t}°F.")],
     "hot": [("{t}°F, feels like {fl}°.", "Stay in the shade."), ("It's {t}°F. Even the", "pigeons are resting.")],
     "partly_day": [("{t}°F with a few", "clouds rolling by."), ("Partly sunny, {t}°F.", "Not bad at all.")],
@@ -218,7 +216,7 @@ LINES = {
 
 # Sentences that are only true some of the time.
 ONLY_WHEN = {
-    "Nice day for a ride.": lambda sky, temp: 60 <= temp <= 85,
+    "Nice day for a walk.": lambda sky, temp: 60 <= temp <= 85,
     "Stay in the shade.": lambda sky, temp: sky in ("clear", "partly"),
 }
 
@@ -238,7 +236,7 @@ def narrate(sky, kind, maybe, tod, temp, feels, phase, hour):
         if b in ONLY_WHEN and not ONLY_WHEN[b](sky, temp): continue
         if b == "past the moon." and phase_name(phase) == "new": continue     # there is no moon to see
         lines = tuple(s.format(t=temp, fl=feels or temp, phase=phase_words(phase)) for s in (a, b))
-        if all(scene.text_width(l) <= MAX_LINE_PX for l in lines): return lines
+        if all(scene.text_width(l) <= scene.MAX_SPEECH_PX for l in lines): return lines
     return tuple(s.format(t=temp) for s in LINES["unknown"][0])
 
 
@@ -268,7 +266,7 @@ def main():
     except FETCH_ERRORS as e:
         return fetch_failed(e, a.published_at, now)
     cond, message = build(period, now)
-    scene.save_gif(scene.render(cond, STATUS, message), a.out)
+    scene.render(cond, message).save(a.out)
     print(cond["tod"], cond["sky"], "|", " / ".join(message))
 
 

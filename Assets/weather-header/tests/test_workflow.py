@@ -32,9 +32,10 @@ class Workflows(unittest.TestCase):
                 self.assertIn("persist-credentials: false", text)
                 for action in re.findall(r"uses:\s*(\S+)", text): self.assertRegex(action, r"@[0-9a-f]{40}$")
 
-    def test_pillow_is_pinned(self):
+    def test_the_packages_are_pinned(self):
         lines = (GITHUB.parent / "Assets/weather-header/requirements.txt").read_text().split()
-        self.assertRegex(lines[0], r"^Pillow==\d+\.\d+\.\d+$")
+        self.assertEqual([line.split("==")[0] for line in lines], ["Pillow", "numpy"])
+        for line in lines: self.assertRegex(line, r"^\w+==\d+\.\d+\.\d+$")
 
 
 if __name__ == "__main__":
