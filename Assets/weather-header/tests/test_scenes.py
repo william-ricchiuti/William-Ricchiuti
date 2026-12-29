@@ -1,77 +1,108 @@
-"""The look of ordinary weather is locked here: every pixel of every frame, as it was on 25 December 2026.
+"""The look of every kind of weather is kept in looks.json, as a grid of average colors.
 
-If you change the drawing on purpose, run this file directly to print the new fingerprints:
+If you change the drawing on purpose, look at the new pictures and then run this file directly to store them:
   python Assets/weather-header/tests/test_scenes.py
 """
-import hashlib, pathlib, sys, unittest
+import json, pathlib, sys, unittest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-import scene
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+import numpy as np
+
+import looks, scene, street
 import update_header as uh
+from font import BIG, SMALL, text_width
+from sprites import ICONS
 
-MESSAGE = ("It's 72°F and", "a test.")
-SCENES = {
-    "sunny day": dict(tod="day", sky="clear", moon=.3, hot=False),
-    "hot sunny day": dict(tod="day", sky="clear", moon=.3, hot=True),
-    "partly cloudy day": dict(tod="day", sky="partly", moon=.3, hot=False),
-    "cloudy day": dict(tod="day", sky="cloudy", moon=.3, hot=False),
-    "rainy day": dict(tod="day", sky="rain", moon=.3, hot=False),
-    "foggy day": dict(tod="day", sky="fog", moon=.3, hot=False),
-    "clear night": dict(tod="night", sky="clear", moon=.3, hot=False),
-    "clear night, full moon": dict(tod="night", sky="clear", moon=.5, hot=False),
-    "partly cloudy night": dict(tod="night", sky="partly", moon=.8, hot=False),
-    "cloudy night": dict(tod="night", sky="cloudy", moon=.3, hot=False),
-    "rainy night": dict(tod="night", sky="rain", moon=.3, hot=False),
-    "foggy night": dict(tod="night", sky="fog", moon=.3, hot=False),
-}
-FINGERPRINTS = {
-    "sunny day": "e90086cfbd4f9fcf",
-    "hot sunny day": "608d6f2e8f4f159a",
-    "partly cloudy day": "f834a19eff2a3ca4",
-    "cloudy day": "bd359f1b60730051",
-    "rainy day": "97785a3cd52f9e42",
-    "foggy day": "71ee76fff57c3780",
-    "clear night": "26306534d28869a5",
-    "clear night, full moon": "77a744178e5ee277",
-    "partly cloudy night": "8f768d7f9b58864b",
-    "cloudy night": "9ca6c6d93c4e5d68",
-    "rainy night": "4f29d6304033d0b6",
-    "foggy night": "4645c81973dd5264",
-}
+STORED = HERE / "looks.json"
+TOLERANCE = 5                                        # of 255
 
 
-def fingerprint(cond):
-    h = hashlib.sha256()
-    for frame in scene.render(cond, uh.STATUS, MESSAGE): h.update(frame.tobytes())
-    return h.hexdigest()[:16]
+class EveryWeatherLooksTheSame(unittest.TestCase):
+    def test_against_the_stored_looks(self):
+        stored = json.loads(STORED.read_text())
+        self.assertEqual(set(stored), set(looks.SCENES))
+        for name in looks.SCENES:
+            with self.subTest(name):
+                self.assertLessEqual(np.abs(looks.grid(name) - np.array(stored[name])).max(), TOLERANCE)
+
+    def test_no_two_look_alike(self):
+        grids = {name: looks.grid(name) for name in looks.SCENES}
+        for a in grids:
+            for b in grids:
+                if a < b:
+                    with self.subTest(a=a, b=b): self.assertGreater(np.abs(grids[a] - grids[b]).max(), TOLERANCE)
 
 
-class OrdinaryWeatherLooksTheSame(unittest.TestCase):
-    def test_every_frame(self):
-        for name, cond in SCENES.items():
-            with self.subTest(name): self.assertEqual(fingerprint(cond), FINGERPRINTS[name])
+class Weather(unittest.TestCase):
+    def test_the_picture_moves_and_the_loop_has_no_seam(self):
+        for sky in ("rain", "snow"):
+            with self.subTest(sky):
+                f = scene.render(looks.SCENES[{"rain": "rainy night", "snow": "snowy day"}[sky]], looks.MESSAGE, scene.FRAMES + 1).frames
+                self.assertFalse(np.array_equal(f[0], f[8]))
+                self.assertTrue(np.array_equal(f[0], f[scene.FRAMES]))
+
+    def test_snow_covers_the_street(self):
+        brightness = lambda name: looks.film(name).rgb(0)[110:154, 200:330].mean()
+        self.assertGreater(brightness("snowy day"), brightness("cloudy day") + 40)
+        self.assertGreater(brightness("snowy night"), brightness("cloudy night") + 15)
+
+    def test_rain_and_fog_wet_the_street_and_haze_does_not(self):
+        """On a wet street the reflections ripple, so the ground changes from one drawing to the next."""
+        for name, wet in (("rainy night", True), ("foggy day", True), ("foggy night", True), ("hazy day", False), ("hazy night", False)):
+            with self.subTest(name):
+                f = looks.film(name).frames
+                patch = lambda a: a[130:154, 200:300]
+                self.assertEqual(not np.array_equal(patch(f[0]), patch(f[4])), wet)
+
+    def test_the_moon_grows_and_shrinks_on_the_right_side(self):
+        def lit(phase):
+            img = np.zeros((40, scene.W, 3)); scene.moon(img, phase)
+            x, _ = scene.SKY_XY; bright = img.mean(2) > .6
+            return bright[:, :x].sum(), bright[:, x + 1:].sum()
+        self.assertEqual(sum(lit(0)), 0)
+        self.assertGreater(lit(.2)[1], 0); self.assertEqual(lit(.2)[0], 0)      # waxing: lit on the right
+        self.assertGreater(lit(.8)[0], 0); self.assertEqual(lit(.8)[1], 0)      # waning: lit on the left
+        self.assertAlmostEqual(*lit(.5), delta=3)
+
+    def test_sun_moon_and_words_have_room(self):
+        light, _, _, _, _, sky = street.render(looks.SCENES["clear night"])
+        x, y = scene.SKY_XY
+        self.assertTrue(sky[y - 6:y + 7, x - 6:x + 7].all())
 
 
-class NarratorBox(unittest.TestCase):
+class Words(unittest.TestCase):
     def test_every_character_is_hand_drawn(self):
-        text = "".join(a + b for lines in uh.LINES.values() for a, b in lines) + "".join(uh.STATUS) + "0123456789-"
+        text = "".join(a + b for lines in uh.LINES.values() for a, b in lines) + scene.NAME + "0123456789-"
         text += "".join(uh.phase_words(i / 8) for i in range(8))
         for ch in sorted(set(text) - set(" {}")):
-            with self.subTest(ch): self.assertIn(ch, scene.FONT5)
+            with self.subTest(ch): self.assertIn(ch, BIG)
+        for ch in sorted(set(scene.TAGLINE + "".join(scene.VERBS) + "".join(line[2] for line in scene.SCRIPT)) - {" "}):
+            with self.subTest(ch): self.assertIn(ch, SMALL)
+
+    def test_no_two_letters_look_the_same(self):
+        for font in (SMALL, BIG):
+            drawn = {}
+            for ch, rows in font.items(): self.assertNotIn(tuple(rows), drawn, (ch, drawn.get(tuple(rows)))); drawn[tuple(rows)] = ch
 
     def test_a_missing_character_is_named(self):
-        with self.assertRaisesRegex(ValueError, "'Z'"): scene.glyph("Z")
+        with self.assertRaisesRegex(ValueError, "'Z'"): text_width("Z")
 
-    def test_every_line_fits_the_box(self):
+    def test_every_line_fits_beside_the_cathedral(self):
         """At ordinary temperatures no line may be skipped for being too wide."""
         for key, lines in uh.LINES.items():
             for pair in lines:
                 for i in range(8):
                     for text in pair:
-                        text = text.format(t=88, fl=99, phase=uh.phase_words(i / 8))
+                        text = text.format(t=88, fl=108, phase=uh.phase_words(i / 8))
                         with self.subTest(key=key, text=text):
-                            self.assertLessEqual(scene.text_width(text), uh.MAX_LINE_PX)
+                            self.assertLessEqual(text_width(text), scene.MAX_SPEECH_PX)
+
+    def test_the_script_uses_real_verbs_and_slots(self):
+        for _, verb, thing, slot, (x, y) in scene.SCRIPT:
+            self.assertIn(verb, scene.VERBS); self.assertTrue(0 <= x < scene.W and 0 <= y < scene.H)
+            if slot is not None: self.assertEqual(list(ICONS)[slot], thing)
 
 
 if __name__ == "__main__":
-    for name, cond in SCENES.items(): print(f'    "{name}": "{fingerprint(cond)}",')
+    STORED.write_text("{\n" + ",\n".join(f"{json.dumps(n)}: {json.dumps(looks.grid(n).tolist(), separators=(',', ':'))}" for n in looks.SCENES) + "\n}\n")

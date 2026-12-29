@@ -1,6 +1,6 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/william-ricchiuti/William-Ricchiuti/output/header.gif"
-       alt="William Ricchiuti, Making AI make sense. A New Orleans street drawn like a 1990s PC adventure game, with a streetcar passing and a narrator box giving this hour's weather forecast."
+       alt="William Ricchiuti, Making AI make sense. A French Quarter street at this hour, drawn like a 1990s point-and-click adventure game: a robot fortune teller tells a man with a satchel this hour's weather forecast, above a panel of verbs and an inventory of William's projects."
        width="768">
 </p>
 
@@ -21,4 +21,4 @@ Recent builds:
 
 🌐 [william-ricchiuti.com](https://william-ricchiuti.com)
 
-<sub>The header is real pixel art (256×96, VGA colors) redrawn about every hour from the National Weather Service forecast for that hour in New Orleans.</sub>
+<sub>The header is a game screen drawn by code (384×216, VGA colors) about every hour, from the National Weather Service forecast for that hour in New Orleans.</sub>

@@ -3,7 +3,6 @@ import contextlib, io, pathlib, re, sys, unittest
 from datetime import datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-import scene
 import update_header as uh
 
 # forecast words, chance of rain in percent, what to draw, what it is, only a chance?
@@ -121,8 +120,6 @@ class Limits(unittest.TestCase):
         night = NOON.replace(hour=23)
         self.assertEqual([uh.build(period("Sunny", 0, t), when)[0]["hot"] for t, when in ((87, NOON), (88, NOON), (88, night))],
                          [False, True, False])
-        day = dict(tod="day", sky="clear", moon=.3)
-        self.assertEqual([scene.palette_for(dict(day, hot=h)) for h in (False, True)], [scene.DAY, scene.HOT])
 
 
 class TrueSentences(unittest.TestCase):
@@ -132,9 +129,9 @@ class TrueSentences(unittest.TestCase):
             "a waxing crescent.", "at first quarter.", "a waxing gibbous.", "full.",
             "a waning gibbous.", "at last quarter.", "a waning crescent.")])
 
-    def test_nice_day_for_a_ride_only_when_mild(self):
-        ride = lambda temp: any("ride" in s for s in sentences("Sunny", 0, temp)[1])
-        self.assertEqual([t for t in (46, 59, 60, 72, 85, 86, 93) if ride(t)], [60, 72, 85])
+    def test_nice_day_for_a_walk_only_when_mild(self):
+        walk = lambda temp: any("walk" in s for s in sentences("Sunny", 0, temp)[1])
+        self.assertEqual([t for t in (46, 59, 60, 72, 85, 86, 93) if walk(t)], [60, 72, 85])
 
     def test_shade_only_when_the_sun_is_out(self):
         for sky, want in (("clear", True), ("partly", True), ("cloudy", False)):
@@ -157,7 +154,7 @@ CLAIMS = {
     r"raining|pouring|Rain on|with rain|storm rolls": lambda c, t: c["sky"] == "rain",
     r"snowing|Snow in|Snow on": lambda c, t: c["sky"] == "snow",
     r"fog hides|Fog rolls": lambda c, t: c["sky"] == "fog",
-    r"lost in the haze": lambda c, t: c["sky"] == "haze",
+    r"into the haze": lambda c, t: c["sky"] == "haze",
     r"chilly|Gumbo": lambda c, t: t <= 45,
     r"feels like|resting|shade": lambda c, t: c["tod"] == "day" and t >= 80,
     r"[Hh]urricane": lambda c, t: c["words"].startswith("Hurricane"),
@@ -183,33 +180,6 @@ class EverySentenceFitsThePicture(unittest.TestCase):
     def test_no_moon_sentence_under_a_new_moon(self):
         now = datetime(2026, 12, 9, 22, 23, tzinfo=uh.TZ)
         self.assertEqual(uh.build(period("Partly Cloudy"), now)[1], ("A few clouds tonight.", "72°F."))
-
-
-class Snow(unittest.TestCase):
-    def test_it_snows_day_and_night(self):
-        for tod in ("day", "night"):
-            with self.subTest(tod):
-                cond = dict(tod=tod, moon=.3, hot=False)
-                snowy = scene.render(dict(cond, sky="snow"), uh.STATUS, ("Snow.",))
-                white = scene.vga(scene.palette_for(dict(cond, sky="snow"))["snow"])
-                self.assertGreater(sum(p == white for p in scene._flat(snowy[0])), 300)
-                self.assertNotEqual(snowy[0].tobytes(), snowy[10].tobytes())
-                self.assertLessEqual(len({c for f in snowy for _, c in f.getcolors(1 << 16)}), 255)
-
-
-class Haze(unittest.TestCase):
-    def test_haze_leaves_the_street_dry(self):
-        """Fog mirrors the lights on a wet street. Haze looks the same above the street, which stays dry."""
-        for tod in ("day", "night"):
-            with self.subTest(tod):
-                cond = dict(tod=tod, moon=.3, hot=False)
-                fog, haze = (scene.render(dict(cond, sky=s), uh.STATUS, ("Hi.",))[0] for s in ("fog", "haze"))
-                above = (0, 0, scene.W, scene.GROUND)
-                self.assertEqual(fog.crop(above).tobytes(), haze.crop(above).tobytes())
-                mirrored = {scene.vga(scene.palette_for(dict(cond, sky="haze"))[c]) for c in ("refl0", "refl1")}
-                street = (0, scene.GROUND + 4, scene.W, scene.H)
-                seen = lambda im: mirrored & {c for _, c in im.crop(street).getcolors(1 << 16)}
-                self.assertEqual((bool(seen(fog)), bool(seen(haze))), (True, False))
 
 
 if __name__ == "__main__":
